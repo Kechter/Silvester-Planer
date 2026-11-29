@@ -1,0 +1,111 @@
+{
+  "configVersion": 1,
+  "timestamp": 1795987718129,
+  "index": "/Silvester-Planer/index.html",
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "cacheQueryOptions": {
+        "ignoreVary": true
+      },
+      "urls": [
+        "/Silvester-Planer/chunk-2PAMOLHW.js",
+        "/Silvester-Planer/chunk-6BOFBLUZ.js",
+        "/Silvester-Planer/chunk-74QLELAT.js",
+        "/Silvester-Planer/chunk-F3SCHLXP.js",
+        "/Silvester-Planer/chunk-F5TKPXTU.js",
+        "/Silvester-Planer/chunk-FRCJBHD6.js",
+        "/Silvester-Planer/chunk-HT7DOXNK.js",
+        "/Silvester-Planer/chunk-HY4L3B3C.js",
+        "/Silvester-Planer/chunk-K5CV5J3O.js",
+        "/Silvester-Planer/chunk-KFJDQXCA.js",
+        "/Silvester-Planer/chunk-L56ZRIKB.js",
+        "/Silvester-Planer/chunk-OAHPYKRU.js",
+        "/Silvester-Planer/chunk-RAI25IJU.js",
+        "/Silvester-Planer/chunk-VFOKNGXJ.js",
+        "/Silvester-Planer/chunk-W3IM52KC.js",
+        "/Silvester-Planer/chunk-ZFG3NHD2.js",
+        "/Silvester-Planer/favicon.ico",
+        "/Silvester-Planer/index.html",
+        "/Silvester-Planer/main-F7GZZVXW.js",
+        "/Silvester-Planer/manifest.webmanifest",
+        "/Silvester-Planer/polyfills-5CFQRCPP.js",
+        "/Silvester-Planer/styles-FUTXV42I.css"
+      ],
+      "patterns": []
+    },
+    {
+      "name": "assets",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "cacheQueryOptions": {
+        "ignoreVary": true
+      },
+      "urls": [
+        "/Silvester-Planer/assets/icon.svg"
+      ],
+      "patterns": []
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "api-no-cache",
+      "patterns": [
+        "https:\\/\\/[^/]*\\.supabase\\.co\\/.*"
+      ],
+      "strategy": "freshness",
+      "maxSize": 0,
+      "maxAge": 0,
+      "cacheQueryOptions": {
+        "ignoreVary": true
+      },
+      "version": 1
+    }
+  ],
+  "hashTable": {
+    "/Silvester-Planer/assets/icon.svg": "b4ddfbf8d60a0a4c4bfc0530f349a354dd884271",
+    "/Silvester-Planer/chunk-2PAMOLHW.js": "e558d8a7d5584c6fd695e1836a0f8a6ce98ee19d",
+    "/Silvester-Planer/chunk-6BOFBLUZ.js": "1a5c8d3db718534b3b3cbe6eeb045f2beb01efbc",
+    "/Silvester-Planer/chunk-74QLELAT.js": "3c7cf7411985281a80af106f84fd562c961caca3",
+    "/Silvester-Planer/chunk-F3SCHLXP.js": "4f226115f83914246f95310b3c72c6876d116c89",
+    "/Silvester-Planer/chunk-F5TKPXTU.js": "43ebc1eef20c731938080231de1d45a4f0427407",
+    "/Silvester-Planer/chunk-FRCJBHD6.js": "5cbb234c49f515164bccf9a212c09938f2aa745e",
+    "/Silvester-Planer/chunk-HT7DOXNK.js": "b1f7fb2c943bebb2943ca46e2ba14ac65161e5f7",
+    "/Silvester-Planer/chunk-HY4L3B3C.js": "7319819483902293d5a6cffd8d9f6439511df87c",
+    "/Silvester-Planer/chunk-K5CV5J3O.js": "a13b000c98668111840df06ab97bde298ded38a3",
+    "/Silvester-Planer/chunk-KFJDQXCA.js": "3c060dc5442f01f9ed2fea7d2ac1f35cba6f2fe7",
+    "/Silvester-Planer/chunk-L56ZRIKB.js": "812c70257296376412accf849ea92cb1cc2b8d61",
+    "/Silvester-Planer/chunk-OAHPYKRU.js": "2bb77b6ad8a18b9052b1c1fee4e3b91b06f20ec2",
+    "/Silvester-Planer/chunk-RAI25IJU.js": "7bdac8f0c1709be256d51dd8fa8a5ae058fa8519",
+    "/Silvester-Planer/chunk-VFOKNGXJ.js": "e18a29decb86d5c66a18d67efabcb1674ef312fa",
+    "/Silvester-Planer/chunk-W3IM52KC.js": "e6b79824d498a714e37ab5c228867003d2d70f57",
+    "/Silvester-Planer/chunk-ZFG3NHD2.js": "ba1e5ab7123ea1ae909583eaef71c1f47f6e5847",
+    "/Silvester-Planer/favicon.ico": "bd2ceb3586bc8a04b716bb8cb5d147a0689d697d",
+    "/Silvester-Planer/index.html": "b26778c2048c0865ce69dc87b781b8ea446e0120",
+    "/Silvester-Planer/main-F7GZZVXW.js": "b601bfa8456e3bcb62eeafeb75c79e20167210bf",
+    "/Silvester-Planer/manifest.webmanifest": "39849f92194694be17f0066a4a37192acd249ee1",
+    "/Silvester-Planer/polyfills-5CFQRCPP.js": "f2241e9a25858f895ce299d15f6f22e849e2fd72",
+    "/Silvester-Planer/styles-FUTXV42I.css": "c5f02d79e61ddcb503a6e80b7941c129d6b22b4f"
+  },
+  "navigationUrls": [
+    {
+      "positive": true,
+      "regex": "^\\/.*$"
+    },
+    {
+      "positive": false,
+      "regex": "^\\/(?:.+\\/)?[^/]*\\.[^/]*$"
+    },
+    {
+      "positive": false,
+      "regex": "^\\/(?:.+\\/)?[^/]*__[^/]*$"
+    },
+    {
+      "positive": false,
+      "regex": "^\\/(?:.+\\/)?[^/]*__[^/]*\\/.*$"
+    }
+  ],
+  "navigationRequestStrategy": "performance"
+}
