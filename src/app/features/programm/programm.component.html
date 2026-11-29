@@ -1,0 +1,237 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Programm</h1>
+      <p class="page-subtitle">Essensplan, Aktivitäten mit Abstimmung und gemeinsame Spieleliste</p>
+    </div>
+
+    <div class="seg-control self-start sm:self-auto">
+      <button type="button" (click)="activeTab = 'meals'" [class.seg-tab-active]="activeTab === 'meals'" class="seg-tab">
+        Essen ({{ meals.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'activities'" [class.seg-tab-active]="activeTab === 'activities'" class="seg-tab">
+        Aktivitäten ({{ activities.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'games'" [class.seg-tab-active]="activeTab === 'games'" class="seg-tab">
+        Spiele ({{ gameItems.length }})
+      </button>
+    </div>
+  </div>
+
+  <!-- MEALS -->
+  <ng-container *ngIf="activeTab === 'meals'">
+    <form (ngSubmit)="onAddMeal()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newMealTitle" name="newMealTitle" placeholder="Gericht hinzufügen (z. B. Käsespätzle)" class="input-field sm:col-span-5" />
+      <input type="text" [(ngModel)]="newMealNotes" name="newMealNotes" placeholder="Notiz (optional, z. B. Veggie)" class="input-field sm:col-span-5" />
+      <button type="submit" [disabled]="!newMealTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
+    </form>
+
+    <app-empty-state *ngIf="meals.length === 0" title="Noch keine Gerichte eingetragen"></app-empty-state>
+
+    <div class="space-y-3">
+      <div *ngFor="let meal of meals" class="card space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-main">{{ meal.title }}</h2>
+            <p *ngIf="meal.notes" class="text-xs text-muted mt-0.5">{{ meal.notes }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select
+              [ngModel]="meal.planned_day || ''"
+              (ngModelChange)="onSetMealDay(meal, $event)"
+              aria-label="Tag zuweisen"
+              class="select-field !w-auto !min-h-[32px] !py-1 !text-xs">
+              <option value="">Kein fester Tag</option>
+              <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+            </select>
+            <button *ngIf="canDelete(meal.created_by)" type="button" (click)="onDeleteMeal(meal.id)" class="btn btn-ghost btn-sm text-danger">
+              Löschen
+            </button>
+          </div>
+        </div>
+
+        <!-- Cook Team Chips -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-muted mr-1">Koch-Team:</span>
+          <button
+            *ngFor="let m of members"
+            type="button"
+            (click)="onToggleCook(meal, m.id)"
+            [class.chip-active]="meal.cook_ids.includes(m.id)"
+            class="chip">
+            {{ m.username }}
+          </button>
+        </div>
+
+        <!-- Linked Ingredients (syncs with Mitbringen -> food) -->
+        <div class="pt-2 border-t border-border space-y-2">
+          <div *ngIf="ingredientsForMeal(meal.id).length > 0" class="flex flex-wrap gap-1.5">
+            <span *ngFor="let ing of ingredientsForMeal(meal.id)"
+                  class="badge"
+                  [ngClass]="ing.status === 'open' ? 'badge-neutral' : 'badge-success'">
+              {{ ing.title }}
+              <span *ngIf="ing.assigned_label">({{ ing.assigned_label }})</span>
+            </span>
+          </div>
+
+          <form (ngSubmit)="onAddMealIngredient(meal)" class="flex items-center gap-2">
+            <input
+              type="text"
+              [(ngModel)]="ingredientDrafts[meal.id]"
+              [name]="'ing-' + meal.id"
+              placeholder="+ Zutat auf Mitbringliste setzen..."
+              class="input-field !min-h-[32px] !py-1 !text-xs flex-1" />
+            <button type="submit" [disabled]="!(ingredientDrafts[meal.id] || '').trim()" class="btn btn-outline btn-sm shrink-0">
+              Auf Liste
+            </button>
+          </form>
+        </div>
+
+        <app-comments-panel entityType="meal" [entityId]="meal.id"></app-comments-panel>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ACTIVITIES -->
+  <ng-container *ngIf="activeTab === 'activities'">
+    <form (ngSubmit)="onAddActivity()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newActivityTitle" name="newActivityTitle" placeholder="Idee oder Aktivität..." class="input-field sm:col-span-5" />
+      <select [(ngModel)]="newActivityCategory" name="newActivityCategory" class="select-field sm:col-span-3">
+        <option *ngFor="let cat of activityCategories" [value]="cat">{{ activityCategoryLabels[cat] }}</option>
+      </select>
+      <input type="text" [(ngModel)]="newActivityNotes" name="newActivityNotes" placeholder="Notiz (optional)" class="input-field sm:col-span-2" />
+      <button type="submit" [disabled]="!newActivityTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
+    </form>
+
+    <div class="seg-control">
+      <button type="button" (click)="activityFilter = 'all'" [class.seg-tab-active]="activityFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
+      <button type="button" (click)="activityFilter = 'idea'" [class.seg-tab-active]="activityFilter === 'idea'" class="seg-tab !py-1 !text-xs">Ideen</button>
+      <button type="button" (click)="activityFilter = 'planned'" [class.seg-tab-active]="activityFilter === 'planned'" class="seg-tab !py-1 !text-xs">Geplant</button>
+      <button type="button" (click)="activityFilter = 'done'" [class.seg-tab-active]="activityFilter === 'done'" class="seg-tab !py-1 !text-xs">Erledigt</button>
+    </div>
+
+    <app-empty-state *ngIf="filteredActivities.length === 0" title="Keine Aktivitäten in diesem Filter"></app-empty-state>
+
+    <div class="space-y-3">
+      <div *ngFor="let act of filteredActivities" class="card space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-main">{{ act.title }}</h2>
+              <span class="badge badge-neutral">{{ activityCategoryLabels[act.category] }}</span>
+              <span class="badge" [ngClass]="act.status === 'planned' ? 'badge-primary' : (act.status === 'done' ? 'badge-success' : 'badge-neutral')">
+                {{ activityStatusLabels[act.status] }}
+              </span>
+            </div>
+            <p *ngIf="act.notes" class="text-xs text-muted mt-0.5">{{ act.notes }}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <select
+              [ngModel]="act.planned_day || ''"
+              (ngModelChange)="onSetActivityDay(act, $event)"
+              aria-label="Tag wählen"
+              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+              <option value="">Ohne Tag</option>
+              <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+            </select>
+
+            <select
+              [ngModel]="act.status"
+              (ngModelChange)="onSetActivityStatus(act, $event)"
+              aria-label="Status wählen"
+              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+              <option value="idea">Idee</option>
+              <option value="planned">Geplant</option>
+              <option value="done">Erledigt</option>
+            </select>
+
+            <button *ngIf="canDelete(act.created_by)" type="button" (click)="onDeleteActivity(act.id)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+              Löschen
+            </button>
+          </div>
+        </div>
+
+        <!-- Voting -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            (click)="onVote(act, 'yes')"
+            [title]="votersText(act, 'yes')"
+            [class.chip-active]="myVote(act) === 'yes'"
+            class="chip tabular-nums">
+            Dabei · {{ voteCount(act, 'yes') }}
+          </button>
+          <button
+            type="button"
+            (click)="onVote(act, 'maybe')"
+            [title]="votersText(act, 'maybe')"
+            [class.chip-active]="myVote(act) === 'maybe'"
+            class="chip tabular-nums">
+            Vielleicht · {{ voteCount(act, 'maybe') }}
+          </button>
+          <button
+            type="button"
+            (click)="onVote(act, 'no')"
+            [title]="votersText(act, 'no')"
+            [class.chip-active]="myVote(act) === 'no'"
+            class="chip tabular-nums">
+            Nein · {{ voteCount(act, 'no') }}
+          </button>
+          <span *ngIf="votersText(act, 'yes')" class="text-xs text-muted">
+            Dabei: {{ votersText(act, 'yes') }}
+          </span>
+        </div>
+
+        <app-comments-panel entityType="activity" [entityId]="act.id"></app-comments-panel>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- GAMES (synced with Mitbringen -> games) -->
+  <ng-container *ngIf="activeTab === 'games'">
+    <form (ngSubmit)="onAddGame()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newGameTitle" name="newGameTitle" placeholder="Spiel (z. B. Catan, Mario Kart, Werwolf...)" class="input-field sm:col-span-5" />
+      <select [(ngModel)]="newGameType" name="newGameType" class="select-field sm:col-span-3">
+        <option *ngFor="let gt of gameTypes" [value]="gt">{{ gameTypeLabels[gt] }}</option>
+      </select>
+      <input type="text" [(ngModel)]="newGamePlayers" name="newGamePlayers" placeholder="Spieler (z. B. 2–6)" class="input-field sm:col-span-2" />
+      <button type="submit" [disabled]="!newGameTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
+    </form>
+
+    <p class="text-xs text-muted">
+      Alle Spiele stehen automatisch auch in der zentralen Mitbringliste (Kategorie „Spiele“).
+    </p>
+
+    <app-empty-state *ngIf="gameItems.length === 0" title="Noch keine Spiele auf der Liste"></app-empty-state>
+
+    <div *ngIf="gameItems.length > 0" class="card-flat divide-y divide-border overflow-hidden">
+      <div *ngFor="let game of gameItems" class="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-medium text-main">{{ game.title }}</span>
+            <span *ngIf="game.game_type" class="badge badge-neutral">{{ gameTypeLabels[game.game_type] }}</span>
+            <span *ngIf="game.game_players" class="badge badge-neutral tabular-nums">{{ game.game_players }} Spieler</span>
+          </div>
+          <p class="text-xs text-muted mt-0.5">
+            Mitbringer: <strong class="font-medium text-main">{{ gameAssigneeLabel(game) }}</strong>
+            <span *ngIf="game.notes"> · {{ game.notes }}</span>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            (click)="onToggleClaimGame(game)"
+            class="btn btn-sm"
+            [ngClass]="game.assigned_to === currentUser?.id ? 'btn-primary' : 'btn-outline'">
+            {{ game.assigned_to === currentUser?.id ? 'Bringe ich mit' : 'Bring ich mit' }}
+          </button>
+          <button *ngIf="canDelete(game.created_by)" type="button" (click)="onDeleteGame(game.id)" class="btn btn-ghost btn-sm text-danger">
+            Löschen
+          </button>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>

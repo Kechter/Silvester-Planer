@@ -1,0 +1,150 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { combineLatest, Subscription } from 'rxjs';
+import {
+  Activity,
+  ACTIVITY_STATUS_LABELS,
+  BringItem,
+  Car,
+  Meal,
+  Profile,
+  Question,
+  Trip
+} from 'src/app/core/models/planner.models';
+import { PlannerDataService } from 'src/app/core/services/planner-data.service';
+import { TripService } from 'src/app/core/services/trip.service';
+import { formatDateDe, formatDayShort, getDaysUntil, getTripDays } from 'src/app/core/utils/date.utils';
+
+@Component({
+  selector: 'app-plan',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule],
+  templateUrl: './plan.component.html'
+})
+export class PlanComponent implements OnInit, OnDestroy {
+  trip: Trip | null = null;
+  trips: Trip[] = [];
+  members: Profile[] = [];
+  meals: Meal[] = [];
+  activities: Activity[] = [];
+  bringItems: BringItem[] = [];
+  cars: Car[] = [];
+  questions: Question[] = [];
+
+  days: string[] = [];
+  statusLabels = ACTIVITY_STATUS_LABELS;
+
+  private sub?: Subscription;
+
+  constructor(
+    public readonly tripService: TripService,
+    private readonly plannerData: PlannerDataService
+  ) {}
+
+  ngOnInit(): void {
+    this.sub = combineLatest([
+      this.tripService.activeTrip$,
+      this.tripService.trips$,
+      this.tripService.members$,
+      this.plannerData.meals$,
+      this.plannerData.activities$,
+      this.plannerData.bringItems$,
+      this.plannerData.cars$,
+      this.plannerData.questions$
+    ]).subscribe(([trip, trips, members, meals, activities, bringItems, cars, questions]) => {
+      this.trip = trip;
+      this.trips = trips;
+      this.members = members;
+      this.meals = meals;
+      this.activities = activities;
+      this.bringItems = bringItems;
+      this.cars = cars;
+      this.questions = questions;
+      this.days = trip ? getTripDays(trip.start_date, trip.end_date) : [];
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
+  onSwitchTrip(tripId: string): void {
+    void this.tripService.selectTrip(tripId);
+  }
+
+  get countdownText(): string {
+    if (!this.trip) return '';
+    const diff = getDaysUntil(this.trip.start_date);
+    if (diff === null) return '';
+    if (diff > 1) return `in ${diff} Tagen`;
+    if (diff === 1) return 'morgen';
+    if (diff === 0) return 'heute';
+    return 'läuft / vorbei';
+  }
+
+  get dateRangeText(): string {
+    if (!this.trip) return '';
+    return `${formatDateDe(this.trip.start_date)} – ${formatDateDe(this.trip.end_date)}`;
+  }
+
+  get openBringCount(): number {
+    return this.bringItems.filter((i) => i.status === 'open').length;
+  }
+
+  get openQuestionsCount(): number {
+    return this.questions.filter((q) => q.status === 'open').length;
+  }
+
+  get freeCarSeats(): number {
+    return this.cars.reduce((sum, car) => {
+      const passengerCapacity = Math.max(0, car.seats_total - 1);
+      const occupied = (car.passenger_ids?.length || 0) + (car.passenger_labels?.length || 0);
+      return sum + Math.max(0, passengerCapacity - occupied);
+    }, 0);
+  }
+
+  get unscheduledMeals(): Meal[] {
+    return this.meals.filter((m) => !m.planned_day || !this.days.includes(m.planned_day));
+  }
+
+  get unscheduledActivities(): Activity[] {
+    return this.activities.filter((a) => !a.planned_day || !this.days.includes(a.planned_day));
+  }
+
+  mealsForDay(day: string): Meal[] {
+    return this.meals.filter((m) => m.planned_day === day);
+  }
+
+  activitiesForDay(day: string): Activity[] {
+    return this.activities.filter((a) => a.planned_day === day);
+  }
+
+  formatDay(day: string): string {
+    return formatDayShort(day);
+  }
+
+  cookNames(meal: Meal): string {
+    if (!meal.cook_ids || meal.cook_ids.length === 0) return 'Kochteam offen';
+    return meal.cook_ids.map((id) => this.tripService.getMemberName(id, '?')).join(', ');
+  }
+
+  async assignMealDay(mealId: string, day: string): Promise<void> {
+    if (!day) return;
+    await this.plannerData.updateMeal(mealId, { planned_day: day });
+  }
+
+  async unassignMealDay(mealId: string): Promise<void> {
+    await this.plannerData.updateMeal(mealId, { planned_day: null });
+  }
+
+  async assignActivityDay(activityId: string, day: string): Promise<void> {
+    if (!day) return;
+    await this.plannerData.updateActivity(activityId, { planned_day: day, status: 'planned' });
+  }
+
+  async unassignActivityDay(activityId: string): Promise<void> {
+    await this.plannerData.updateActivity(activityId, { planned_day: null, status: 'idea' });
+  }
+}

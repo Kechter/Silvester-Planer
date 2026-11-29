@@ -1,0 +1,125 @@
+<!-- Service Worker Update Banner -->
+<div *ngIf="updateAvailable"
+     class="bg-brand-primary text-on-primary text-xs py-2 px-4 flex items-center justify-center gap-3"
+     role="status">
+  <button
+    type="button"
+    (click)="reloadApp()"
+    class="px-2.5 py-1 rounded bg-surface text-brand-primary font-semibold text-xs hover:bg-surface-alt transition-colors">
+    Neue Version verfügbar — Aktualisieren
+  </button>
+  <button
+    type="button"
+    (click)="dismissUpdateBanner()"
+    aria-label="Update-Hinweis schließen"
+    class="p-1 rounded hover:bg-white/15 leading-none">
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+    </svg>
+  </button>
+</div>
+
+<!-- Subtle Demo Mode Banner -->
+<div *ngIf="currentUser && supabaseClient.isDemoMode && !isLoginPage"
+     class="bg-surface-alt border-b border-border text-muted text-xs py-1.5 px-4 text-center flex items-center justify-center gap-2">
+  <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>
+  <span>Demo-Modus (lokaler Browser-Speicher) – Supabase in environment.ts noch nicht hinterlegt</span>
+</div>
+
+<!-- Authenticated Shell -->
+<div *ngIf="currentUser && !isLoginPage" class="min-h-[100dvh] flex flex-col bg-canvas text-main">
+  <header class="app-header">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
+      <!-- Brand + Active Trip -->
+      <a routerLink="/plan" class="flex items-center gap-2.5 min-w-0">
+        <img src="assets/icon.svg" alt="Urlaubsplaner" class="w-7 h-7 rounded shrink-0" />
+        <div class="flex flex-col min-w-0">
+          <span class="font-semibold text-sm text-main leading-tight truncate">Urlaubsplaner</span>
+          <span *ngIf="activeTrip" class="text-[11px] text-muted leading-tight truncate">{{ activeTrip.title }}</span>
+        </div>
+      </a>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1">
+        <a routerLink="/plan" routerLinkActive="nav-pill-active" class="nav-pill">Plan</a>
+        <a routerLink="/mitbringen" routerLinkActive="nav-pill-active" class="nav-pill">Mitbringen</a>
+        <a routerLink="/programm" routerLinkActive="nav-pill-active" class="nav-pill">Programm</a>
+        <a routerLink="/orga" routerLinkActive="nav-pill-active" class="nav-pill">Orga</a>
+        <a routerLink="/kosten" routerLinkActive="nav-pill-active" class="nav-pill">Kosten</a>
+      </nav>
+
+      <!-- User + Sign Out -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <a routerLink="/profil"
+           routerLinkActive="border-brand-primary"
+           class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 bg-surface rounded-full border border-border hover:bg-surface-alt transition-colors"
+           title="Profil & Verwaltung">
+          <app-avatar [name]="currentUser.username" [color]="currentUser.avatar_color" size="xs"></app-avatar>
+          <span class="text-xs font-medium text-main max-w-[90px] sm:max-w-[130px] truncate">{{ currentUser.username }}</span>
+          <span *ngIf="tripService.isCurrentUserTripAdmin()"
+                class="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary">
+            Admin
+          </span>
+        </a>
+
+        <button
+          type="button"
+          (click)="onSignOut()"
+          title="Abmelden"
+          class="btn btn-ghost btn-sm !px-2 text-muted hover:text-danger">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+          </svg>
+          <span class="sr-only">Abmelden</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-24 md:pb-10 w-full flex-1">
+    <router-outlet></router-outlet>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav px-1 py-1 grid grid-cols-5 items-center">
+    <a routerLink="/plan" routerLinkActive="mobile-tab-active" class="mobile-tab">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" />
+      </svg>
+      <span>Plan</span>
+    </a>
+
+    <a routerLink="/mitbringen" routerLinkActive="mobile-tab-active" class="mobile-tab">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M6 7h12M6 12h2m-2 5h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z" />
+      </svg>
+      <span>Mitbringen</span>
+    </a>
+
+    <a routerLink="/programm" routerLinkActive="mobile-tab-active" class="mobile-tab">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
+      </svg>
+      <span>Programm</span>
+    </a>
+
+    <a routerLink="/orga" routerLinkActive="mobile-tab-active" class="mobile-tab">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+      </svg>
+      <span>Orga</span>
+    </a>
+
+    <a routerLink="/kosten" routerLinkActive="mobile-tab-active" class="mobile-tab">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+      </svg>
+      <span>Kosten</span>
+    </a>
+  </nav>
+</div>
+
+<!-- Login / Unauthenticated View -->
+<div *ngIf="!currentUser || isLoginPage" class="min-h-[100dvh] bg-canvas text-main">
+  <router-outlet></router-outlet>
+</div>

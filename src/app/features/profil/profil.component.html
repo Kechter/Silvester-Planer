@@ -1,0 +1,239 @@
+<div *ngIf="currentUser" class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Profil & Verwaltung</h1>
+      <p class="page-subtitle">Persönliche Einstellungen, Gruppen-Wechsel und Admin-Bereich</p>
+    </div>
+  </div>
+
+  <!-- Own Profile & Password -->
+  <div class="grid sm:grid-cols-2 gap-4">
+    <form (ngSubmit)="onSaveProfile()" class="card space-y-3.5">
+      <div class="flex items-center gap-3">
+        <app-avatar [name]="usernameDraft" [color]="colorDraft" size="md"></app-avatar>
+        <div>
+          <h2 class="section-title">Mein Profil</h2>
+          <p class="text-xs text-muted">{{ currentUser.email }}</p>
+        </div>
+      </div>
+
+      <div>
+        <label class="form-label" for="profName">Anzeigename</label>
+        <input id="profName" type="text" [(ngModel)]="usernameDraft" name="usernameDraft" class="input-field" />
+      </div>
+
+      <div>
+        <span class="form-label">Farbe</span>
+        <div class="flex flex-wrap gap-2">
+          <button
+            *ngFor="let c of avatarColors"
+            type="button"
+            (click)="colorDraft = c"
+            [style.background-color]="c"
+            class="w-7 h-7 rounded-full border-2 transition-transform"
+            [ngClass]="colorDraft === c ? 'border-main scale-110' : 'border-transparent'">
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <span *ngIf="profileMsg" class="text-xs text-success">{{ profileMsg }}</span>
+        <button type="submit" [disabled]="profileSaving" class="btn btn-primary ml-auto">Speichern</button>
+      </div>
+    </form>
+
+    <form (ngSubmit)="onChangePassword()" class="card space-y-3.5">
+      <h2 class="section-title">Passwort ändern</h2>
+      <div *ngIf="pwError" class="alert-error">{{ pwError }}</div>
+      <div *ngIf="pwMsg" class="alert-success">{{ pwMsg }}</div>
+
+      <div>
+        <label class="form-label" for="pwNew">Neues Passwort</label>
+        <input id="pwNew" type="password" [(ngModel)]="newPassword" name="newPassword" class="input-field" placeholder="Mindestens 6 Zeichen" />
+      </div>
+      <div>
+        <label class="form-label" for="pwConf">Passwort bestätigen</label>
+        <input id="pwConf" type="password" [(ngModel)]="confirmPassword" name="confirmPassword" class="input-field" />
+      </div>
+      <div class="flex justify-end pt-1">
+        <button type="submit" class="btn btn-outline">Passwort speichern</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Trips & Join by Invite Code -->
+  <div class="card space-y-3.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <h2 class="section-title">Reisen & Gruppen</h2>
+      <button *ngIf="isAdmin" type="button" (click)="showNewTripForm = !showNewTripForm" class="btn btn-outline btn-sm self-start">
+        {{ showNewTripForm ? 'Abbrechen' : '+ Neuen Trip anlegen' }}
+      </button>
+    </div>
+
+    <!-- Trip Switcher List -->
+    <div class="flex flex-wrap gap-2">
+      <button
+        *ngFor="let t of trips"
+        type="button"
+        (click)="onSelectTrip(t.id)"
+        [class.chip-active]="activeTrip?.id === t.id"
+        class="chip">
+        {{ t.title }}
+      </button>
+    </div>
+
+    <!-- New Trip Form -->
+    <form *ngIf="showNewTripForm && isAdmin" (ngSubmit)="onCreateTrip()" class="p-3.5 rounded-input bg-surface-alt/50 border border-border space-y-2.5">
+      <div class="text-xs font-semibold text-main">Neuen Trip erstellen</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input type="text" [(ngModel)]="newTripTitle" name="newTripTitle" placeholder="Titel (z. B. Sommerurlaub 2027)" class="input-field" />
+        <input type="text" [(ngModel)]="newTripSubtitle" name="newTripSubtitle" placeholder="Untertitel / Region" class="input-field" />
+        <input type="text" [(ngModel)]="newTripLocation" name="newTripLocation" placeholder="Ort" class="input-field" />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input type="date" [(ngModel)]="newTripStart" name="newTripStart" class="input-field" />
+        <input type="date" [(ngModel)]="newTripEnd" name="newTripEnd" class="input-field" />
+        <input type="text" [(ngModel)]="newTripInviteCode" name="newTripInviteCode" placeholder="Einladungscode (optional)" class="input-field" />
+      </div>
+      <button type="submit" [disabled]="!newTripTitle.trim() || !newTripStart || !newTripEnd || newTripCreating" class="btn btn-primary btn-sm">
+        Trip anlegen
+      </button>
+    </form>
+
+    <!-- Join another trip -->
+    <form (ngSubmit)="onJoinTrip()" class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-border">
+      <input type="text" [(ngModel)]="joinCode" name="joinCode" placeholder="Einem anderen Trip per Code beitreten..." class="input-field flex-1" />
+      <button type="submit" [disabled]="!joinCode.trim()" class="btn btn-outline shrink-0">Beitreten</button>
+    </form>
+    <div *ngIf="joinError" class="alert-error">{{ joinError }}</div>
+    <div *ngIf="joinMsg" class="alert-success">{{ joinMsg }}</div>
+  </div>
+
+  <!-- ADMIN SECTION -->
+  <ng-container *ngIf="isAdmin && activeTrip">
+    <!-- WhatsApp Invite -->
+    <div class="card space-y-3">
+      <h2 class="section-title">Freunde per WhatsApp einladen</h2>
+      <p class="text-xs text-muted">
+        Der Link führt direkt zur Registrierung und füllt den aktuellen Einladungscode automatisch vor.
+      </p>
+      <div class="p-2.5 rounded-input bg-surface-alt/60 border border-border text-xs text-main break-all select-all">
+        {{ inviteLink }}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a [href]="whatsappInviteUrl" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          Per WhatsApp einladen
+        </a>
+        <button type="button" (click)="onCopyInviteLink()" class="btn btn-outline">
+          {{ linkCopied ? 'Link kopiert' : 'Link kopieren' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Trip Settings -->
+    <form (ngSubmit)="onSaveTripSettings()" class="card space-y-3.5">
+      <h2 class="section-title">Admin: Trip-Einstellungen ({{ activeTrip.title }})</h2>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="form-label" for="tripTitle">Titel</label>
+          <input id="tripTitle" type="text" [(ngModel)]="tripTitle" name="tripTitle" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripSubtitle">Untertitel</label>
+          <input id="tripSubtitle" type="text" [(ngModel)]="tripSubtitle" name="tripSubtitle" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripStart">Anreise</label>
+          <input id="tripStart" type="date" [(ngModel)]="tripStart" name="tripStart" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripEnd">Abreise</label>
+          <input id="tripEnd" type="date" [(ngModel)]="tripEnd" name="tripEnd" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripLocation">Ort</label>
+          <input id="tripLocation" type="text" [(ngModel)]="tripLocation" name="tripLocation" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripAccUrl">Unterkunfts-Link</label>
+          <input id="tripAccUrl" type="url" [(ngModel)]="tripAccommodationUrl" name="tripAccommodationUrl" class="input-field" placeholder="https://..." />
+        </div>
+        <div>
+          <label class="form-label" for="tripCode">Einladungscode</label>
+          <input id="tripCode" type="text" [(ngModel)]="tripInviteCode" name="tripInviteCode" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="tripRate">Umrechnungskurs (1 EUR = X CZK)</label>
+          <input id="tripRate" type="number" step="0.1" [(ngModel)]="tripCzkRate" name="tripCzkRate" class="input-field tabular-nums" />
+        </div>
+      </div>
+
+      <div>
+        <label class="form-label" for="tripNotes">Angepinnter Gruppen-Hinweis</label>
+        <input id="tripNotes" type="text" [(ngModel)]="tripPinnedNotes" name="tripPinnedNotes" class="input-field" />
+      </div>
+
+      <div class="flex items-center justify-between">
+        <span *ngIf="tripMsg" class="text-xs text-success">{{ tripMsg }}</span>
+        <button type="submit" [disabled]="tripSaving" class="btn btn-primary ml-auto">Einstellungen speichern</button>
+      </div>
+    </form>
+
+    <!-- User Management -->
+    <div class="card space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="section-title">Admin: Nutzerverwaltung</h2>
+        <button type="button" (click)="loadAllProfiles()" class="btn btn-outline btn-sm">Aktualisieren</button>
+      </div>
+
+      <div *ngIf="adminError" class="alert-error">{{ adminError }}</div>
+      <div *ngIf="adminMsg" class="alert-success">{{ adminMsg }}</div>
+
+      <div class="divide-y divide-border">
+        <div *ngFor="let p of allProfiles" class="py-3 space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <app-avatar [name]="p.username" [color]="p.avatar_color" size="sm"></app-avatar>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-medium text-main truncate">{{ p.username }}</span>
+                  <span class="badge" [ngClass]="p.role === 'admin' ? 'badge-primary' : 'badge-neutral'">{{ p.role }}</span>
+                </div>
+                <p class="text-xs text-muted truncate">{{ p.email }}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                (click)="onToggleRole(p)"
+                [disabled]="p.id === currentUser.id"
+                class="btn btn-outline btn-sm">
+                {{ p.role === 'admin' ? 'Zum Mitglied' : 'Zum Admin' }}
+              </button>
+              <button
+                type="button"
+                (click)="resetPwUserId = resetPwUserId === p.id ? null : p.id; resetPwDraft = ''"
+                class="btn btn-outline btn-sm">
+                Passwort setzen
+              </button>
+              <button
+                type="button"
+                (click)="onDeleteUser(p)"
+                [disabled]="p.id === currentUser.id"
+                class="btn btn-danger btn-sm">
+                Löschen
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="resetPwUserId === p.id" class="flex items-center gap-2 pl-9">
+            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field !min-h-[32px] !py-1 !text-xs flex-1" />
+            <button type="button" (click)="onResetUserPassword(p)" class="btn btn-primary btn-sm">Speichern</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>

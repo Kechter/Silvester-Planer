@@ -1,0 +1,169 @@
+<div class="min-h-[100dvh] flex flex-col justify-center py-8 px-4">
+  <div class="w-full max-w-md mx-auto space-y-5">
+    <!-- Header -->
+    <div class="flex items-center gap-3">
+      <img src="assets/icon.svg" alt="Urlaubsplaner" class="w-10 h-10 rounded" />
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight text-main">Urlaubsplaner</h1>
+        <p class="text-xs text-muted">Gemeinsame Reiseplanung für Gruppen</p>
+      </div>
+    </div>
+
+    <!-- Main Auth Card -->
+    <div class="card space-y-4">
+      <!-- Mode Tabs -->
+      <div *ngIf="authMode !== 'recovery' && authMode !== 'forgot'" class="seg-control w-full grid grid-cols-3">
+        <button type="button" (click)="setAuthMode('login')" [class.seg-tab-active]="authMode === 'login'" class="seg-tab">
+          Anmelden
+        </button>
+        <button type="button" (click)="setAuthMode('otp')" [class.seg-tab-active]="authMode === 'otp'" class="seg-tab">
+          E-Mail-Code
+        </button>
+        <button type="button" (click)="setAuthMode('register')" [class.seg-tab-active]="authMode === 'register'" class="seg-tab">
+          Registrieren
+        </button>
+      </div>
+
+      <div *ngIf="errorMessage" class="alert-error">{{ errorMessage }}</div>
+      <div *ngIf="successMessage" class="alert-success">{{ successMessage }}</div>
+
+      <!-- Login Form -->
+      <form *ngIf="authMode === 'login'" [formGroup]="signInForm" (ngSubmit)="onSubmit()" class="space-y-3.5">
+        <div>
+          <label class="form-label" for="loginEmail">E-Mail</label>
+          <input id="loginEmail" type="email" formControlName="email" class="input-field" placeholder="name@beispiel.de" autocomplete="email" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="form-label !mb-0" for="loginPassword">Passwort</label>
+            <button *ngIf="!supabaseClient.isDemoMode" type="button" (click)="openForgotPassword()" class="text-xs text-brand-primary hover:underline">
+              Passwort vergessen?
+            </button>
+          </div>
+          <input id="loginPassword" type="password" formControlName="password" class="input-field" placeholder="Passwort eingeben" autocomplete="current-password" />
+        </div>
+        <button type="submit" [disabled]="loading" class="btn btn-primary w-full">
+          {{ loading ? 'Wird angemeldet...' : 'Anmelden' }}
+        </button>
+      </form>
+
+      <!-- OTP / Magic Link -->
+      <div *ngIf="authMode === 'otp'" class="space-y-3.5">
+        <p *ngIf="supabaseClient.isDemoMode" class="text-xs text-muted">
+          Im lokalen Demo-Modus ist kein E-Mail-Versand aktiv. Nutze unten den Schnell-Login oder Passwort <code>silvester26</code>.
+        </p>
+
+        <form *ngIf="!otpSent && !supabaseClient.isDemoMode" [formGroup]="otpEmailForm" (ngSubmit)="onSendMagicLinkOrOtp()" class="space-y-3">
+          <div>
+            <label class="form-label" for="otpEmail">E-Mail</label>
+            <input id="otpEmail" type="email" formControlName="email" class="input-field" placeholder="name@beispiel.de" />
+          </div>
+          <button type="submit" [disabled]="otpLoading" class="btn btn-primary w-full">
+            {{ otpLoading ? 'Sende Code...' : 'Login-Link & Code senden' }}
+          </button>
+        </form>
+
+        <form *ngIf="otpSent" [formGroup]="otpCodeForm" (ngSubmit)="onVerifyEmailOtp()" class="space-y-3">
+          <p class="text-xs text-muted">6-stelligen Code an <strong>{{ otpEmail }}</strong> gesendet.</p>
+          <div>
+            <label class="form-label" for="otpCode">6-stelliger Code</label>
+            <input id="otpCode" type="text" formControlName="code" class="input-field tabular-nums" placeholder="123456" />
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" [disabled]="otpLoading" class="btn btn-primary flex-1">Bestätigen</button>
+            <button type="button" (click)="resetOtpStep()" class="btn btn-outline">Zurück</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Registration Form -->
+      <form *ngIf="authMode === 'register'" [formGroup]="setupForm" (ngSubmit)="onSetupSubmit()" class="space-y-3.5">
+        <div>
+          <label class="form-label" for="regName">Dein Name</label>
+          <input id="regName" type="text" formControlName="username" class="input-field" placeholder="z. B. Paul" />
+        </div>
+        <div>
+          <label class="form-label" for="regEmail">E-Mail</label>
+          <input id="regEmail" type="email" formControlName="email" class="input-field" placeholder="name@beispiel.de" autocomplete="email" />
+        </div>
+        <div>
+          <label class="form-label" for="regPassword">Passwort</label>
+          <input id="regPassword" type="password" formControlName="password" class="input-field" placeholder="Mindestens 6 Zeichen" autocomplete="new-password" />
+        </div>
+        <div>
+          <label class="form-label" for="regInvite">Einladungscode</label>
+          <input id="regInvite" type="text" formControlName="inviteCode" class="input-field" placeholder="z. B. silvester26 (falls benötigt)" />
+        </div>
+        <button type="submit" [disabled]="setupLoading" class="btn btn-primary w-full">
+          {{ setupLoading ? 'Erstelle Konto...' : 'Konto erstellen' }}
+        </button>
+      </form>
+
+      <!-- Forgot Password -->
+      <div *ngIf="authMode === 'forgot'" class="space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Passwort zurücksetzen</h2>
+          <button type="button" (click)="setAuthMode('login')" class="text-xs text-muted hover:text-main">Zurück</button>
+        </div>
+
+        <form *ngIf="!resetSent" [formGroup]="forgotForm" (ngSubmit)="onRequestPasswordReset()" class="space-y-3">
+          <div>
+            <label class="form-label" for="forgotEmail">E-Mail</label>
+            <input id="forgotEmail" type="email" formControlName="email" class="input-field" />
+          </div>
+          <button type="submit" [disabled]="resetLoading" class="btn btn-primary w-full">
+            {{ resetLoading ? 'Sende...' : 'Reset-Link senden' }}
+          </button>
+        </form>
+
+        <form *ngIf="resetSent" [formGroup]="recoveryCodeForm" (ngSubmit)="onVerifyRecoveryOtp()" class="space-y-3">
+          <div>
+            <label class="form-label" for="recoveryCode">6-stelliger Code aus E-Mail</label>
+            <input id="recoveryCode" type="text" formControlName="code" class="input-field tabular-nums" placeholder="123456" />
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" [disabled]="resetLoading" class="btn btn-primary flex-1">Code prüfen</button>
+            <button type="button" (click)="resetForgotStep()" class="btn btn-outline">Zurück</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Password Recovery -->
+      <form *ngIf="authMode === 'recovery'" [formGroup]="recoveryPasswordForm" (ngSubmit)="onChangePasswordSubmit()" class="space-y-3.5">
+        <h2 class="text-sm font-semibold">Neues Passwort festlegen</h2>
+        <div>
+          <label class="form-label" for="newPw">Neues Passwort</label>
+          <input id="newPw" type="password" formControlName="newPassword" class="input-field" />
+        </div>
+        <div>
+          <label class="form-label" for="confirmPw">Passwort bestätigen</label>
+          <input id="confirmPw" type="password" formControlName="confirmPassword" class="input-field" />
+        </div>
+        <div class="flex gap-2">
+          <button type="submit" [disabled]="recoveryLoading" class="btn btn-primary flex-1">Speichern</button>
+          <button type="button" (click)="onSkipRecovery()" class="btn btn-outline">Abbrechen</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Demo Quick Login -->
+    <div *ngIf="supabaseClient.isDemoMode && demoProfiles.length > 0" class="card space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-muted">Demo-Schnell-Login</span>
+        <span class="text-[11px] text-muted">Passwort: silvester26</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          *ngFor="let p of demoProfiles"
+          type="button"
+          (click)="onDemoLogin(p)"
+          [disabled]="demoLoadingId !== null"
+          class="flex items-center gap-2 px-2.5 py-2 rounded-btn border border-border bg-surface hover:bg-surface-alt text-left transition-colors">
+          <app-avatar [name]="p.username" [color]="p.avatar_color" size="xs"></app-avatar>
+          <span class="text-xs font-medium text-main truncate">{{ p.username }}</span>
+          <span *ngIf="p.role === 'admin'" class="text-[10px] text-brand-primary ml-auto">Admin</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

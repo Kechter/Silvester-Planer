@@ -1,0 +1,241 @@
+<div class="page-container">
+  <!-- Header + Segmented Switch -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Mitbringen & Packen</h1>
+      <p class="page-subtitle">Gemeinsame Mitbringliste nach Kategorien und deine private Packliste</p>
+    </div>
+
+    <div class="seg-control self-start sm:self-auto">
+      <button type="button" (click)="activeTab = 'group'" [class.seg-tab-active]="activeTab === 'group'" class="seg-tab">
+        Gruppe ({{ bringItems.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'personal'" [class.seg-tab-active]="activeTab === 'personal'" class="seg-tab">
+        Meine Packliste
+      </button>
+    </div>
+  </div>
+
+  <!-- GROUP BRING LIST -->
+  <ng-container *ngIf="activeTab === 'group'">
+    <!-- Quick Add -->
+    <form (ngSubmit)="onAddGroupItem()" class="card space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <div class="sm:col-span-5">
+          <input
+            type="text"
+            [(ngModel)]="newTitle"
+            name="newTitle"
+            placeholder="Was wird gebraucht? (z. B. Pfannen, Käse, Bier...)"
+            class="input-field" />
+        </div>
+        <div class="sm:col-span-3">
+          <select [(ngModel)]="newCategory" name="newCategory" class="select-field">
+            <option *ngFor="let cat of categories" [value]="cat">{{ categoryLabels[cat] }}</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <input
+            type="text"
+            [(ngModel)]="newQuantity"
+            name="newQuantity"
+            placeholder="Menge"
+            class="input-field" />
+        </div>
+        <div class="sm:col-span-2">
+          <button type="submit" [disabled]="!newTitle.trim() || adding" class="btn btn-primary w-full">
+            Hinzufügen
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>Direkt zuweisen (optional):</span>
+        <select [(ngModel)]="newAssigneeId" name="newAssigneeId" class="select-field !w-auto !min-h-[30px] !py-0.5 !text-xs">
+          <option value="">Offen lassen</option>
+          <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
+        </select>
+      </div>
+    </form>
+
+    <!-- Filters -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+        <button type="button" (click)="selectedCategory = 'all'" [class.chip-active]="selectedCategory === 'all'" class="chip shrink-0">
+          Alle
+        </button>
+        <button *ngFor="let cat of categories"
+                type="button"
+                (click)="selectedCategory = cat"
+                [class.chip-active]="selectedCategory === cat"
+                class="chip shrink-0">
+          {{ categoryLabels[cat] }}
+        </button>
+      </div>
+
+      <div class="seg-control self-start shrink-0">
+        <button type="button" (click)="scopeFilter = 'all'" [class.seg-tab-active]="scopeFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
+        <button type="button" (click)="scopeFilter = 'open'" [class.seg-tab-active]="scopeFilter === 'open'" class="seg-tab !py-1 !text-xs">Offen</button>
+        <button type="button" (click)="scopeFilter = 'mine'" [class.seg-tab-active]="scopeFilter === 'mine'" class="seg-tab !py-1 !text-xs">Meine</button>
+      </div>
+    </div>
+
+    <!-- List -->
+    <app-empty-state
+      *ngIf="filteredItems.length === 0"
+      title="Keine Einträge in diesem Filter"
+      subtitle="Füge oben etwas Neues hinzu oder wechsle die Kategorie.">
+    </app-empty-state>
+
+    <div *ngIf="filteredItems.length > 0" class="card-flat divide-y divide-border overflow-hidden">
+      <div *ngFor="let item of filteredItems" class="p-3.5 sm:px-4 transition-colors">
+        <!-- View Mode -->
+        <div *ngIf="editingItemId !== item.id" class="flex items-start gap-3">
+          <!-- Status Checkbox -->
+          <button
+            type="button"
+            (click)="onCycleStatus(item)"
+            [title]="'Status: ' + statusLabels[item.status] + ' (klicken zum Wechseln)'"
+            class="mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors"
+            [ngClass]="{
+              'border-border bg-surface hover:border-brand-primary': item.status === 'open',
+              'border-brand-primary bg-brand-primary/10 text-brand-primary': item.status === 'claimed',
+              'border-success bg-success text-white': item.status === 'packed'
+            }">
+            <svg *ngIf="item.status === 'packed'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+            <span *ngIf="item.status === 'claimed'" class="w-2 h-2 rounded-full bg-brand-primary"></span>
+          </button>
+
+          <!-- Main Content -->
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="text-sm font-medium text-main" [class.line-through]="item.status === 'packed'" [class.text-muted]="item.status === 'packed'">
+                {{ item.title }}
+              </span>
+              <span *ngIf="item.quantity" class="badge badge-neutral tabular-nums">{{ item.quantity }}</span>
+              <span class="badge badge-neutral">{{ categoryLabels[item.category] }}</span>
+              <span *ngIf="item.meal_id" class="badge badge-primary">{{ mealTitle(item.meal_id) }}</span>
+              <span *ngIf="item.game_type" class="badge badge-neutral">{{ gameTypeLabels[item.game_type] }}</span>
+            </div>
+
+            <p *ngIf="item.notes" class="text-xs text-muted mt-0.5">{{ item.notes }}</p>
+
+            <!-- Actions Row -->
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                (click)="onToggleClaim(item)"
+                class="btn btn-sm"
+                [ngClass]="item.assigned_to === currentUser?.id ? 'btn-primary' : 'btn-outline'">
+                {{ item.assigned_to === currentUser?.id ? 'Übernommen (abgeben)' : 'Bring ich mit' }}
+              </button>
+
+              <!-- Assignee badge / selector -->
+              <div class="inline-flex items-center gap-1.5">
+                <app-avatar
+                  *ngIf="assigneeProfile(item) as prof"
+                  [name]="prof.username"
+                  [color]="prof.avatar_color"
+                  size="xs">
+                </app-avatar>
+                <select
+                  [ngModel]="item.assigned_to || ''"
+                  (ngModelChange)="onAssignMember(item, $event)"
+                  aria-label="Zuweisen"
+                  class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+                  <option value="">{{ item.assigned_label ? item.assigned_label + ' (Name)' : 'Niemand' }}</option>
+                  <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
+                </select>
+              </div>
+
+              <span class="text-[11px] text-muted">{{ statusLabels[item.status] }}</span>
+
+              <div class="ml-auto flex items-center gap-1">
+                <button type="button" (click)="startEdit(item)" class="btn btn-ghost btn-sm !px-2 text-xs">
+                  Bearbeiten
+                </button>
+                <button *ngIf="canDelete(item)" type="button" (click)="onDeleteItem(item.id)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+                  Löschen
+                </button>
+              </div>
+            </div>
+
+            <app-comments-panel entityType="bring_item" [entityId]="item.id"></app-comments-panel>
+          </div>
+        </div>
+
+        <!-- Edit Mode -->
+        <div *ngIf="editingItemId === item.id" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" [(ngModel)]="editTitle" class="input-field sm:col-span-2" placeholder="Bezeichnung" />
+            <select [(ngModel)]="editCategory" class="select-field">
+              <option *ngFor="let cat of categories" [value]="cat">{{ categoryLabels[cat] }}</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" [(ngModel)]="editQuantity" class="input-field" placeholder="Menge (optional)" />
+            <input type="text" [(ngModel)]="editNotes" class="input-field" placeholder="Notiz (optional)" />
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" (click)="saveEdit(item)" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEdit()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- PERSONAL PACKING LIST -->
+  <ng-container *ngIf="activeTab === 'personal'">
+    <form (ngSubmit)="onAddPersonal()" class="card flex flex-col sm:flex-row gap-2.5">
+      <input
+        type="text"
+        [(ngModel)]="newPersonalTitle"
+        name="newPersonalTitle"
+        placeholder="Eigenes Packstück hinzufügen..."
+        class="input-field flex-1" />
+      <select [(ngModel)]="newPersonalCategory" name="newPersonalCategory" class="select-field sm:w-40">
+        <option value="Kleidung">Kleidung</option>
+        <option value="Bad">Bad</option>
+        <option value="Dokumente">Dokumente</option>
+        <option value="Geld">Geld</option>
+        <option value="Allgemein">Allgemein</option>
+      </select>
+      <button type="submit" [disabled]="!newPersonalTitle.trim()" class="btn btn-primary shrink-0">Hinzufügen</button>
+    </form>
+
+    <div class="flex items-center justify-between text-xs text-muted">
+      <span class="tabular-nums">{{ personalCheckedCount }} von {{ personalItems.length }} eingepackt (nur für dich sichtbar)</span>
+      <button type="button" (click)="onLoadPersonalDefaults()" class="text-brand-primary hover:underline font-medium">
+        Standard-Vorschläge ergänzen
+      </button>
+    </div>
+
+    <app-empty-state
+      *ngIf="personalItems.length === 0"
+      title="Deine Packliste ist noch leer"
+      subtitle="Füge eigene Punkte hinzu oder lade oben die Standard-Vorschläge.">
+    </app-empty-state>
+
+    <div *ngIf="personalItems.length > 0" class="card-flat divide-y divide-border overflow-hidden">
+      <div *ngFor="let item of personalItems" class="px-4 py-2.5 flex items-center justify-between gap-3">
+        <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="item.checked"
+            (change)="onTogglePersonal(item)"
+            class="w-4 h-4 accent-brand-primary rounded" />
+          <span class="text-sm text-main truncate" [class.line-through]="item.checked" [class.text-muted]="item.checked">
+            {{ item.title }}
+          </span>
+          <span class="badge badge-neutral shrink-0">{{ item.category }}</span>
+        </label>
+        <button type="button" (click)="onDeletePersonal(item.id)" class="text-xs text-muted hover:text-danger px-2 py-1">
+          Entfernen
+        </button>
+      </div>
+    </div>
+  </ng-container>
+</div>

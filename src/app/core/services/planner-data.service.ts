@@ -1,0 +1,1036 @@
+import { Injectable, OnDestroy } from '@angular/core';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import { BehaviorSubject, combineLatest, Subscription } from 'rxjs';
+import {
+  Activity,
+  ActivityCategory,
+  ActivityStatus,
+  BringCategory,
+  BringItem,
+  BringStatus,
+  Car,
+  CommentEntityType,
+  CommentItem,
+  Currency,
+  DEFAULT_PERSONAL_PACKING,
+  Expense,
+  GameType,
+  Meal,
+  PersonalPackingItem,
+  Question,
+  QuestionStatus,
+  VoteValue
+} from '../models/planner.models';
+import { convertToEur } from '../utils/expense.utils';
+import { AuthService } from './auth.service';
+import { SupabaseClientService } from './supabase-client.service';
+import { TripService } from './trip.service';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class PlannerDataService implements OnDestroy {
+  readonly meals$ = new BehaviorSubject<Meal[]>([]);
+  readonly bringItems$ = new BehaviorSubject<BringItem[]>([]);
+  readonly personalPacking$ = new BehaviorSubject<PersonalPackingItem[]>([]);
+  readonly activities$ = new BehaviorSubject<Activity[]>([]);
+  readonly cars$ = new BehaviorSubject<Car[]>([]);
+  readonly questions$ = new BehaviorSubject<Question[]>([]);
+  readonly expenses$ = new BehaviorSubject<Expense[]>([]);
+  readonly comments$ = new BehaviorSubject<CommentItem[]>([]);
+  readonly loading$ = new BehaviorSubject<boolean>(false);
+
+  private activeTripSub?: Subscription;
+  private realtimeChannel: RealtimeChannel | null = null;
+  private currentTripId: string | null = null;
+
+  constructor(
+    private readonly supabaseClient: SupabaseClientService,
+    private readonly authService: AuthService,
+    private readonly tripService: TripService
+  ) {
+    this.activeTripSub = combineLatest([
+      this.authService.currentUser$,
+      this.tripService.activeTrip$
+    ]).subscribe(([user, trip]) => {
+      if (!user || !trip) {
+        this.currentTripId = null;
+        this.teardownRealtime();
+        this.clearData();
+        return;
+      }
+      if (this.currentTripId !== trip.id) {
+        this.currentTripId = trip.id;
+        void this.refreshAll(trip.id);
+        this.setupRealtime(trip.id);
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.activeTripSub?.unsubscribe();
+    this.teardownRealtime();
+  }
+
+  private clearData(): void {
+    this.meals$.next([]);
+    this.bringItems$.next([]);
+    this.personalPacking$.next([]);
+    this.activities$.next([]);
+    this.cars$.next([]);
+    this.questions$.next([]);
+    this.expenses$.next([]);
+    this.comments$.next([]);
+  }
+
+  private setupRealtime(tripId: string): void {
+    this.teardownRealtime();
+    if (this.supabaseClient.isDemoMode || !this.supabaseClient.client) {
+      return;
+    }
+
+    const filter = `trip_id=eq.${tripId}`;
+    this.realtimeChannel = this.supabaseClient.client
+      .channel(`trip-sync-${tripId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meals', filter }, () => {
+        void this.loadMeals(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bring_items', filter }, () => {
+        void this.loadBringItems(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter }, () => {
+        void this.loadActivities(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cars', filter }, () => {
+        void this.loadCars(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'questions', filter }, () => {
+        void this.loadQuestions(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter }, () => {
+        void this.loadExpenses(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter }, () => {
+        void this.loadComments(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter }, () => {
+        void this.tripService.loadMembersForTrip(tripId);
+      })
+      .subscribe();
+  }
+
+  private teardownRealtime(): void {
+    if (this.realtimeChannel && this.supabaseClient.client) {
+      void this.supabaseClient.client.removeChannel(this.realtimeChannel);
+      this.realtimeChannel = null;
+    }
+  }
+
+  async refreshAll(tripId: string | null = this.currentTripId): Promise<void> {
+    if (!tripId) return;
+    this.loading$.next(true);
+    try {
+      await Promise.all([
+        this.loadMeals(tripId),
+        this.loadBringItems(tripId),
+        this.loadPersonalPacking(tripId),
+        this.loadActivities(tripId),
+        this.loadCars(tripId),
+        this.loadQuestions(tripId),
+        this.loadExpenses(tripId),
+        this.loadComments(tripId)
+      ]);
+    } finally {
+      this.loading$.next(false);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loaders
+  // ---------------------------------------------------------------------------
+  private async loadMeals(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.meals$.next(state.meals.filter((m) => m.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('meals')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.meals$.next(data as Meal[]);
+  }
+
+  private async loadBringItems(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.bringItems$.next(state.bringItems.filter((b) => b.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('bring_items')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.bringItems$.next(data as BringItem[]);
+  }
+
+  private async loadPersonalPacking(tripId: string): Promise<void> {
+    const user = this.authService.currentUser$.value;
+    if (!user) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.personalPacking$.next(
+        state.personalPackingItems.filter((p) => p.trip_id === tripId && p.user_id === user.id)
+      );
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('personal_packing_items')
+      .select('*')
+      .eq('trip_id', tripId)
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true });
+    if (data) this.personalPacking$.next(data as PersonalPackingItem[]);
+  }
+
+  private async loadActivities(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.activities$.next(state.activities.filter((a) => a.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('activities')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.activities$.next(data as Activity[]);
+  }
+
+  private async loadCars(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.cars$.next(state.cars.filter((c) => c.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('cars')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.cars$.next(data as Car[]);
+  }
+
+  private async loadQuestions(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.questions$.next(state.questions.filter((q) => q.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('questions')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.questions$.next(data as Question[]);
+  }
+
+  private async loadExpenses(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.expenses$.next(state.expenses.filter((e) => e.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('expenses')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('expense_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (data) this.expenses$.next(data as Expense[]);
+  }
+
+  private async loadComments(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.comments$.next(state.comments.filter((c) => c.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('comments')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.comments$.next(data as CommentItem[]);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Meals
+  // ---------------------------------------------------------------------------
+  async addMeal(input: { title: string; planned_day?: string | null; notes?: string }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !input.title.trim()) return;
+
+    const payload = {
+      trip_id: tripId,
+      title: input.title.trim(),
+      planned_day: input.planned_day || null,
+      cook_ids: [] as string[],
+      notes: (input.notes || '').trim(),
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.meals.push({ ...payload, id: 'meal-' + Date.now(), created_at: new Date().toISOString() });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadMeals(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('meals').insert(payload);
+    await this.loadMeals(tripId);
+  }
+
+  async updateMeal(mealId: string, updates: Partial<Pick<Meal, 'title' | 'planned_day' | 'cook_ids' | 'notes'>>): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.meals.findIndex((m) => m.id === mealId);
+      if (idx >= 0) {
+        state.meals[idx] = { ...state.meals[idx], ...updates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadMeals(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('meals').update(updates).eq('id', mealId);
+    await this.loadMeals(tripId);
+  }
+
+  async toggleMealCook(meal: Meal, memberId: string): Promise<void> {
+    const exists = meal.cook_ids.includes(memberId);
+    const next = exists ? meal.cook_ids.filter((id) => id !== memberId) : [...meal.cook_ids, memberId];
+    await this.updateMeal(meal.id, { cook_ids: next });
+  }
+
+  async deleteMeal(mealId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.meals = state.meals.filter((m) => m.id !== mealId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadMeals(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('meals').delete().eq('id', mealId);
+    await this.loadMeals(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bring Items (Unified Mitbringliste + Spieleliste)
+  // ---------------------------------------------------------------------------
+  async addBringItem(input: {
+    title: string;
+    category: BringCategory;
+    quantity?: string;
+    notes?: string;
+    assigned_to?: string | null;
+    assigned_label?: string;
+    meal_id?: string | null;
+    game_type?: GameType | null;
+    game_players?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !input.title.trim()) return;
+
+    const assignedTo = input.assigned_to || null;
+    const assignedLabel =
+      input.assigned_label?.trim() ||
+      (assignedTo ? this.tripService.getMemberName(assignedTo, '') : '');
+    const status: BringStatus = assignedTo || assignedLabel ? 'claimed' : 'open';
+
+    const payload = {
+      trip_id: tripId,
+      category: input.category,
+      title: input.title.trim(),
+      quantity: (input.quantity || '').trim(),
+      notes: (input.notes || '').trim(),
+      assigned_to: assignedTo,
+      assigned_label: assignedLabel,
+      status,
+      meal_id: input.meal_id || null,
+      game_type: input.game_type ?? null,
+      game_players: (input.game_players || '').trim(),
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.bringItems.push({
+        ...payload,
+        id: 'bring-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        created_at: new Date().toISOString()
+      });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadBringItems(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('bring_items').insert(payload);
+    await this.loadBringItems(tripId);
+  }
+
+  async updateBringItem(
+    itemId: string,
+    updates: Partial<
+      Pick<
+        BringItem,
+        | 'title'
+        | 'category'
+        | 'quantity'
+        | 'notes'
+        | 'assigned_to'
+        | 'assigned_label'
+        | 'status'
+        | 'meal_id'
+        | 'game_type'
+        | 'game_players'
+      >
+    >
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.bringItems.findIndex((b) => b.id === itemId);
+      if (idx >= 0) {
+        state.bringItems[idx] = { ...state.bringItems[idx], ...updates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadBringItems(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('bring_items').update(updates).eq('id', itemId);
+    await this.loadBringItems(tripId);
+  }
+
+  async toggleClaimBringItem(item: BringItem): Promise<void> {
+    const user = this.authService.currentUser$.value;
+    if (!user) return;
+
+    const isMine = item.assigned_to === user.id;
+    if (isMine) {
+      await this.updateBringItem(item.id, {
+        assigned_to: null,
+        assigned_label: '',
+        status: 'open'
+      });
+    } else {
+      await this.updateBringItem(item.id, {
+        assigned_to: user.id,
+        assigned_label: user.username,
+        status: item.status === 'packed' ? 'packed' : 'claimed'
+      });
+    }
+  }
+
+  async cycleBringStatus(item: BringItem): Promise<void> {
+    const user = this.authService.currentUser$.value;
+    if (item.status === 'open') {
+      await this.updateBringItem(item.id, {
+        status: 'claimed',
+        assigned_to: item.assigned_to ?? user?.id ?? null,
+        assigned_label: item.assigned_label || user?.username || ''
+      });
+    } else if (item.status === 'claimed') {
+      await this.updateBringItem(item.id, { status: 'packed' });
+    } else {
+      await this.updateBringItem(item.id, {
+        status: item.assigned_to || item.assigned_label ? 'claimed' : 'open'
+      });
+    }
+  }
+
+  async deleteBringItem(itemId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.bringItems = state.bringItems.filter((b) => b.id !== itemId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadBringItems(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('bring_items').delete().eq('id', itemId);
+    await this.loadBringItems(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Personal Packing List
+  // ---------------------------------------------------------------------------
+  async addPersonalPackingItem(title: string, category = 'Allgemein'): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !title.trim()) return;
+
+    const payload = {
+      trip_id: tripId,
+      user_id: user.id,
+      title: title.trim(),
+      category: category.trim() || 'Allgemein',
+      checked: false
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.personalPackingItems.push({
+        ...payload,
+        id: 'pack-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        created_at: new Date().toISOString()
+      });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadPersonalPacking(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('personal_packing_items').insert(payload);
+    await this.loadPersonalPacking(tripId);
+  }
+
+  async loadDefaultPersonalPacking(): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user) return;
+
+    const existingTitles = new Set(this.personalPacking$.value.map((i) => i.title.toLowerCase()));
+    const toInsert = DEFAULT_PERSONAL_PACKING.filter(
+      (d) => !existingTitles.has(d.title.toLowerCase())
+    ).map((d) => ({
+      trip_id: tripId,
+      user_id: user.id,
+      title: d.title,
+      category: d.category,
+      checked: false
+    }));
+
+    if (toInsert.length === 0) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const now = new Date().toISOString();
+      toInsert.forEach((item, idx) => {
+        state.personalPackingItems.push({
+          ...item,
+          id: `pack-${Date.now()}-${idx}`,
+          created_at: now
+        });
+      });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadPersonalPacking(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('personal_packing_items').insert(toInsert);
+    await this.loadPersonalPacking(tripId);
+  }
+
+  async togglePersonalPackingItem(item: PersonalPackingItem): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.personalPackingItems.findIndex((p) => p.id === item.id);
+      if (idx >= 0) {
+        state.personalPackingItems[idx] = {
+          ...state.personalPackingItems[idx],
+          checked: !item.checked
+        };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadPersonalPacking(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!
+      .from('personal_packing_items')
+      .update({ checked: !item.checked })
+      .eq('id', item.id);
+    await this.loadPersonalPacking(tripId);
+  }
+
+  async deletePersonalPackingItem(itemId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.personalPackingItems = state.personalPackingItems.filter((p) => p.id !== itemId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadPersonalPacking(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('personal_packing_items').delete().eq('id', itemId);
+    await this.loadPersonalPacking(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Activities & Voting
+  // ---------------------------------------------------------------------------
+  async addActivity(input: {
+    title: string;
+    category: ActivityCategory;
+    planned_day?: string | null;
+    status?: ActivityStatus;
+    notes?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !input.title.trim()) return;
+
+    const payload = {
+      trip_id: tripId,
+      title: input.title.trim(),
+      category: input.category,
+      planned_day: input.planned_day || null,
+      status: input.status || (input.planned_day ? 'planned' : 'idea'),
+      notes: (input.notes || '').trim(),
+      votes: { [user.id]: 'yes' as VoteValue },
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.activities.push({ ...payload, id: 'act-' + Date.now(), created_at: new Date().toISOString() });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadActivities(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('activities').insert(payload);
+    await this.loadActivities(tripId);
+  }
+
+  async updateActivity(
+    activityId: string,
+    updates: Partial<Pick<Activity, 'title' | 'category' | 'planned_day' | 'status' | 'notes'>>
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.activities.findIndex((a) => a.id === activityId);
+      if (idx >= 0) {
+        state.activities[idx] = { ...state.activities[idx], ...updates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadActivities(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('activities').update(updates).eq('id', activityId);
+    await this.loadActivities(tripId);
+  }
+
+  async voteActivity(activity: Activity, vote: VoteValue): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user) return;
+
+    const currentVote = activity.votes?.[user.id];
+    const nextVote: VoteValue | 'clear' = currentVote === vote ? 'clear' : vote;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.activities.findIndex((a) => a.id === activity.id);
+      if (idx >= 0) {
+        const nextVotes = { ...(state.activities[idx].votes || {}) };
+        if (nextVote === 'clear') {
+          delete nextVotes[user.id];
+        } else {
+          nextVotes[user.id] = nextVote;
+        }
+        state.activities[idx] = { ...state.activities[idx], votes: nextVotes };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadActivities(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.rpc('vote_activity', {
+      p_activity_id: activity.id,
+      p_vote: nextVote
+    });
+    await this.loadActivities(tripId);
+  }
+
+  async deleteActivity(activityId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.activities = state.activities.filter((a) => a.id !== activityId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadActivities(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('activities').delete().eq('id', activityId);
+    await this.loadActivities(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cars
+  // ---------------------------------------------------------------------------
+  async addCar(input: {
+    driver_id?: string | null;
+    driver_label: string;
+    seats_total: number;
+    departure_info?: string;
+    trunk_notes?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !input.driver_label.trim()) return;
+
+    const payload = {
+      trip_id: tripId,
+      driver_id: input.driver_id || null,
+      driver_label: input.driver_label.trim(),
+      seats_total: Math.max(1, Math.min(12, Number(input.seats_total) || 5)),
+      departure_info: (input.departure_info || '').trim(),
+      trunk_notes: (input.trunk_notes || '').trim(),
+      passenger_ids: [] as string[],
+      passenger_labels: [] as string[],
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.cars.push({ ...payload, id: 'car-' + Date.now(), created_at: new Date().toISOString() });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadCars(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('cars').insert(payload);
+    await this.loadCars(tripId);
+  }
+
+  async updateCar(
+    carId: string,
+    updates: Partial<Pick<Car, 'driver_label' | 'seats_total' | 'departure_info' | 'trunk_notes'>>
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.cars.findIndex((c) => c.id === carId);
+      if (idx >= 0) {
+        state.cars[idx] = { ...state.cars[idx], ...updates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadCars(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('cars').update(updates).eq('id', carId);
+    await this.loadCars(tripId);
+  }
+
+  async toggleCarSeat(car: Car): Promise<{ error?: string }> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user) return {};
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.cars.findIndex((c) => c.id === car.id);
+      if (idx >= 0) {
+        const current = state.cars[idx];
+        const isIn = current.passenger_ids.includes(user.id);
+        if (isIn) {
+          current.passenger_ids = current.passenger_ids.filter((id) => id !== user.id);
+        } else {
+          const occupied = current.passenger_ids.length + current.passenger_labels.length;
+          if (occupied >= Math.max(0, current.seats_total - 1)) {
+            return { error: 'In diesem Auto sind leider keine Plätze mehr frei.' };
+          }
+          current.passenger_ids = [...current.passenger_ids, user.id];
+        }
+        this.supabaseClient.saveDemoState(state);
+        await this.loadCars(tripId);
+      }
+      return {};
+    }
+
+    const { error } = await this.supabaseClient.client!.rpc('toggle_car_seat', {
+      p_car_id: car.id
+    });
+    if (error) {
+      return { error: error.message };
+    }
+    await this.loadCars(tripId);
+    return {};
+  }
+
+  async deleteCar(carId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.cars = state.cars.filter((c) => c.id !== carId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadCars(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('cars').delete().eq('id', carId);
+    await this.loadCars(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Questions
+  // ---------------------------------------------------------------------------
+  async addQuestion(input: {
+    title: string;
+    details?: string;
+    assigned_to?: string | null;
+    assigned_label?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !input.title.trim()) return;
+
+    const assignedTo = input.assigned_to || null;
+    const assignedLabel =
+      input.assigned_label?.trim() ||
+      (assignedTo ? this.tripService.getMemberName(assignedTo, '') : '');
+
+    const payload = {
+      trip_id: tripId,
+      title: input.title.trim(),
+      details: (input.details || '').trim(),
+      answer: '',
+      status: 'open' as QuestionStatus,
+      assigned_to: assignedTo,
+      assigned_label: assignedLabel,
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const now = new Date().toISOString();
+      state.questions.push({ ...payload, id: 'q-' + Date.now(), updated_at: now, created_at: now });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadQuestions(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('questions').insert(payload);
+    await this.loadQuestions(tripId);
+  }
+
+  async updateQuestion(
+    questionId: string,
+    updates: Partial<
+      Pick<Question, 'title' | 'details' | 'answer' | 'status' | 'assigned_to' | 'assigned_label'>
+    >
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    const withTime = { ...updates, updated_at: new Date().toISOString() };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.questions.findIndex((q) => q.id === questionId);
+      if (idx >= 0) {
+        state.questions[idx] = { ...state.questions[idx], ...withTime };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadQuestions(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('questions').update(withTime).eq('id', questionId);
+    await this.loadQuestions(tripId);
+  }
+
+  async deleteQuestion(questionId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.questions = state.questions.filter((q) => q.id !== questionId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadQuestions(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('questions').delete().eq('id', questionId);
+    await this.loadQuestions(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Expenses
+  // ---------------------------------------------------------------------------
+  async addExpense(input: {
+    title: string;
+    original_amount: number;
+    currency: Currency;
+    paid_by: string;
+    split_between: string[];
+    expense_date?: string;
+    notes?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const trip = this.tripService.activeTrip;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !trip || !user || !input.title.trim()) return;
+
+    const amountEur = convertToEur(input.original_amount, input.currency, trip.czk_rate || 25);
+    const paidByLabel = this.tripService.getMemberName(input.paid_by, user.username);
+
+    const payload = {
+      trip_id: tripId,
+      title: input.title.trim(),
+      original_amount: input.original_amount,
+      currency: input.currency,
+      amount_eur: amountEur,
+      paid_by: input.paid_by,
+      paid_by_label: paidByLabel,
+      split_between: input.split_between,
+      expense_date: input.expense_date || new Date().toISOString().slice(0, 10),
+      settled: false,
+      notes: (input.notes || '').trim(),
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.expenses.unshift({ ...payload, id: 'exp-' + Date.now(), created_at: new Date().toISOString() });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadExpenses(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('expenses').insert(payload);
+    await this.loadExpenses(tripId);
+  }
+
+  async toggleExpenseSettled(expense: Expense): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.expenses.findIndex((e) => e.id === expense.id);
+      if (idx >= 0) {
+        state.expenses[idx] = { ...state.expenses[idx], settled: !expense.settled };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadExpenses(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!
+      .from('expenses')
+      .update({ settled: !expense.settled })
+      .eq('id', expense.id);
+    await this.loadExpenses(tripId);
+  }
+
+  async deleteExpense(expenseId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.expenses = state.expenses.filter((e) => e.id !== expenseId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadExpenses(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('expenses').delete().eq('id', expenseId);
+    await this.loadExpenses(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Comments
+  // ---------------------------------------------------------------------------
+  getCommentsFor(entityType: CommentEntityType, entityId: string): CommentItem[] {
+    return this.comments$.value.filter(
+      (c) => c.entity_type === entityType && c.entity_id === entityId
+    );
+  }
+
+  async addComment(entityType: CommentEntityType, entityId: string, body: string): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || !body.trim()) return;
+
+    const payload = {
+      trip_id: tripId,
+      entity_type: entityType,
+      entity_id: entityId,
+      author_id: user.id,
+      author_name: user.username,
+      body: body.trim()
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.comments.push({
+        ...payload,
+        id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        created_at: new Date().toISOString()
+      });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadComments(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('comments').insert(payload);
+    await this.loadComments(tripId);
+  }
+
+  async deleteComment(commentId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.comments = state.comments.filter((c) => c.id !== commentId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadComments(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('comments').delete().eq('id', commentId);
+    await this.loadComments(tripId);
+  }
+}

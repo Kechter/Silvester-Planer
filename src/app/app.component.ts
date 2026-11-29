@@ -1,0 +1,98 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, Optional } from '@angular/core';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
+import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
+import { Profile, Trip } from './core/models/planner.models';
+import { AuthService } from './core/services/auth.service';
+import { PlannerDataService } from './core/services/planner-data.service';
+import { SupabaseClientService } from './core/services/supabase-client.service';
+import { TripService } from './core/services/trip.service';
+import { AvatarComponent } from './shared/ui/avatar.component';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [CommonModule, RouterModule, AvatarComponent],
+  templateUrl: './app.component.html'
+})
+export class AppComponent implements OnInit, OnDestroy {
+  currentUser: Profile | null = null;
+  activeTrip: Trip | null = null;
+  isLoginPage = false;
+  updateAvailable = false;
+
+  private authSub?: Subscription;
+  private tripSub?: Subscription;
+  private recoverySub?: Subscription;
+  private routerSub?: Subscription;
+  private swUpdateSub?: Subscription;
+
+  constructor(
+    public readonly authService: AuthService,
+    public readonly supabaseClient: SupabaseClientService,
+    public readonly tripService: TripService,
+    private readonly plannerData: PlannerDataService,
+    private readonly router: Router,
+    @Optional() private readonly swUpdate?: SwUpdate
+  ) {}
+
+  ngOnInit(): void {
+    void this.plannerData;
+
+    this.authSub = this.authService.currentUser$.subscribe((user) => {
+      this.currentUser = user;
+    });
+
+    this.tripSub = this.tripService.activeTrip$.subscribe((trip) => {
+      this.activeTrip = trip;
+    });
+
+    this.recoverySub = this.authService.isPasswordRecovery$
+      .pipe(filter((isRecovery) => isRecovery))
+      .subscribe(() => {
+        void this.router.navigate(['/login']);
+      });
+
+    if (this.swUpdate?.isEnabled) {
+      this.swUpdateSub = this.swUpdate.versionUpdates
+        .pipe(filter((event): event is VersionReadyEvent => event.type === 'VERSION_READY'))
+        .subscribe(() => {
+          this.updateAvailable = true;
+        });
+    }
+
+    this.checkCurrentRoute(this.router.url);
+    this.routerSub = this.router.events
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe((event) => {
+        this.checkCurrentRoute(event.urlAfterRedirects || event.url);
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.authSub?.unsubscribe();
+    this.tripSub?.unsubscribe();
+    this.recoverySub?.unsubscribe();
+    this.routerSub?.unsubscribe();
+    this.swUpdateSub?.unsubscribe();
+  }
+
+  private checkCurrentRoute(url: string): void {
+    this.isLoginPage = url.startsWith('/login');
+  }
+
+  reloadApp(): void {
+    document.location.reload();
+  }
+
+  dismissUpdateBanner(): void {
+    this.updateAvailable = false;
+  }
+
+  async onSignOut(): Promise<void> {
+    await this.authService.signOut();
+    await this.router.navigate(['/login']);
+  }
+}

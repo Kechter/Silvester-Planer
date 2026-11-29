@@ -1,0 +1,142 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Orga</h1>
+      <p class="page-subtitle">Fahrgemeinschaften und offene Fragen zur Unterkunft & Planung</p>
+    </div>
+
+    <div class="seg-control self-start sm:self-auto">
+      <button type="button" (click)="activeTab = 'cars'" [class.seg-tab-active]="activeTab === 'cars'" class="seg-tab">
+        Autos ({{ cars.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'questions'" [class.seg-tab-active]="activeTab === 'questions'" class="seg-tab">
+        Offene Fragen ({{ questions.length }})
+      </button>
+    </div>
+  </div>
+
+  <!-- CARS -->
+  <ng-container *ngIf="activeTab === 'cars'">
+    <div *ngIf="carError" class="alert-error">{{ carError }}</div>
+
+    <form (ngSubmit)="onAddCar()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newDriverLabel" name="newDriverLabel" placeholder="Fahrer (z. B. Oli)" class="input-field sm:col-span-3" />
+      <input type="number" [(ngModel)]="newSeatsTotal" name="newSeatsTotal" min="2" max="9" placeholder="Plätze" class="input-field sm:col-span-2 tabular-nums" />
+      <input type="text" [(ngModel)]="newDepartureInfo" name="newDepartureInfo" placeholder="Abfahrt (z. B. 30.12. 09:00)" class="input-field sm:col-span-3" />
+      <input type="text" [(ngModel)]="newTrunkNotes" name="newTrunkNotes" placeholder="Kofferraum / Notiz" class="input-field sm:col-span-2" />
+      <button type="submit" [disabled]="!newDriverLabel.trim()" class="btn btn-primary sm:col-span-2">Auto anlegen</button>
+    </form>
+
+    <app-empty-state *ngIf="cars.length === 0" title="Noch keine Autos eingetragen"></app-empty-state>
+
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div *ngFor="let car of cars" class="card space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-main">Auto {{ car.driver_label }}</h2>
+            <p class="text-xs text-muted mt-0.5">
+              {{ car.departure_info || 'Abfahrtszeit noch offen' }}
+            </p>
+          </div>
+          <span class="badge badge-neutral tabular-nums">
+            {{ occupiedSeats(car) }} / {{ car.seats_total }} Plätze
+          </span>
+        </div>
+
+        <p *ngIf="car.trunk_notes" class="text-xs text-muted">
+          Gepäck: {{ car.trunk_notes }}
+        </p>
+
+        <div class="text-xs space-y-1">
+          <div class="text-muted">Mitfahrer:</div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="badge badge-primary">{{ car.driver_label }} (Fährt)</span>
+            <span *ngFor="let name of passengerNames(car)" class="badge badge-neutral">{{ name }}</span>
+            <span *ngIf="passengerNames(car).length === 0" class="text-muted">Noch niemand eingetragen</span>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-border flex items-center justify-between gap-2">
+          <button
+            type="button"
+            (click)="onToggleSeat(car)"
+            class="btn btn-sm"
+            [ngClass]="isPassenger(car) ? 'btn-primary' : 'btn-outline'">
+            {{ isPassenger(car) ? 'Platz freigeben' : 'Mitfahren' }}
+          </button>
+
+          <button *ngIf="canDelete(car.created_by)" type="button" (click)="onDeleteCar(car.id)" class="btn btn-ghost btn-sm text-danger">
+            Löschen
+          </button>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- OPEN QUESTIONS -->
+  <ng-container *ngIf="activeTab === 'questions'">
+    <form (ngSubmit)="onAddQuestion()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newQuestionTitle" name="newQuestionTitle" placeholder="Neue Frage / Klärungsbedarf..." class="input-field sm:col-span-5" />
+      <input type="text" [(ngModel)]="newQuestionDetails" name="newQuestionDetails" placeholder="Details (optional)" class="input-field sm:col-span-5" />
+      <button type="submit" [disabled]="!newQuestionTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
+    </form>
+
+    <div class="seg-control">
+      <button type="button" (click)="questionFilter = 'all'" [class.seg-tab-active]="questionFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
+      <button type="button" (click)="questionFilter = 'open'" [class.seg-tab-active]="questionFilter === 'open'" class="seg-tab !py-1 !text-xs">Offen</button>
+      <button type="button" (click)="questionFilter = 'resolved'" [class.seg-tab-active]="questionFilter === 'resolved'" class="seg-tab !py-1 !text-xs">Geklärt</button>
+    </div>
+
+    <app-empty-state *ngIf="filteredQuestions.length === 0" title="Keine Fragen in diesem Filter"></app-empty-state>
+
+    <div class="space-y-3">
+      <div *ngFor="let q of filteredQuestions" class="card space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-main">{{ q.title }}</h2>
+              <span class="badge" [ngClass]="q.status === 'resolved' ? 'badge-success' : 'badge-warning'">
+                {{ q.status === 'resolved' ? 'Geklärt' : 'Offen' }}
+              </span>
+            </div>
+            <p *ngIf="q.details" class="text-xs text-muted mt-0.5">{{ q.details }}</p>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <select
+              [ngModel]="q.assigned_to || ''"
+              (ngModelChange)="onAssignQuestion(q, $event)"
+              aria-label="Zuständig"
+              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+              <option value="">{{ q.assigned_label ? q.assigned_label : 'Wer klärt’s?' }}</option>
+              <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
+            </select>
+
+            <button type="button" (click)="onToggleQuestionStatus(q)" class="btn btn-outline btn-sm">
+              {{ q.status === 'open' ? 'Als geklärt markieren' : 'Wieder öffnen' }}
+            </button>
+
+            <button *ngIf="canDelete(q.created_by)" type="button" (click)="onDeleteQuestion(q.id)" class="btn btn-ghost btn-sm text-danger">
+              Löschen
+            </button>
+          </div>
+        </div>
+
+        <!-- Answer box -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+          <input
+            type="text"
+            [(ngModel)]="answerDrafts[q.id]"
+            [name]="'ans-' + q.id"
+            placeholder="Antwort / Ergebnis festhalten..."
+            class="input-field !min-h-[34px] !py-1 !text-xs flex-1" />
+          <button type="button" (click)="onSaveAnswer(q)" class="btn btn-outline btn-sm shrink-0">
+            Antwort speichern
+          </button>
+        </div>
+
+        <app-comments-panel entityType="question" [entityId]="q.id"></app-comments-panel>
+      </div>
+    </div>
+  </ng-container>
+</div>

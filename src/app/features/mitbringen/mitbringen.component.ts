@@ -1,0 +1,224 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { combineLatest, Subscription } from 'rxjs';
+import {
+  BRING_CATEGORY_LABELS,
+  BRING_STATUS_LABELS,
+  BringCategory,
+  BringItem,
+  GAME_TYPE_LABELS,
+  Meal,
+  PersonalPackingItem,
+  Profile
+} from 'src/app/core/models/planner.models';
+import { AuthService } from 'src/app/core/services/auth.service';
+import { PlannerDataService } from 'src/app/core/services/planner-data.service';
+import { TripService } from 'src/app/core/services/trip.service';
+import { AvatarComponent } from 'src/app/shared/ui/avatar.component';
+import { CommentsPanelComponent } from 'src/app/shared/ui/comments-panel.component';
+import { EmptyStateComponent } from 'src/app/shared/ui/empty-state.component';
+
+@Component({
+  selector: 'app-mitbringen',
+  standalone: true,
+  imports: [CommonModule, FormsModule, AvatarComponent, CommentsPanelComponent, EmptyStateComponent],
+  templateUrl: './mitbringen.component.html'
+})
+export class MitbringenComponent implements OnInit, OnDestroy {
+  activeTab: 'group' | 'personal' = 'group';
+
+  bringItems: BringItem[] = [];
+  personalItems: PersonalPackingItem[] = [];
+  members: Profile[] = [];
+  meals: Meal[] = [];
+  currentUser: Profile | null = null;
+
+  // Group Filters
+  selectedCategory: 'all' | BringCategory = 'all';
+  scopeFilter: 'all' | 'open' | 'mine' = 'all';
+
+  // Quick Add Group Item
+  newTitle = '';
+  newCategory: BringCategory = 'cooking';
+  newQuantity = '';
+  newAssigneeId = '';
+  adding = false;
+
+  // Edit Item
+  editingItemId: string | null = null;
+  editTitle = '';
+  editCategory: BringCategory = 'cooking';
+  editQuantity = '';
+  editNotes = '';
+
+  // Personal Packing Add
+  newPersonalTitle = '';
+  newPersonalCategory = 'Kleidung';
+
+  categoryLabels = BRING_CATEGORY_LABELS;
+  statusLabels = BRING_STATUS_LABELS;
+  gameTypeLabels = GAME_TYPE_LABELS;
+  categories: BringCategory[] = ['cooking', 'food', 'tech', 'games', 'other'];
+
+  private sub?: Subscription;
+
+  constructor(
+    private readonly plannerData: PlannerDataService,
+    private readonly authService: AuthService,
+    public readonly tripService: TripService
+  ) {}
+
+  ngOnInit(): void {
+    this.sub = combineLatest([
+      this.plannerData.bringItems$,
+      this.plannerData.personalPacking$,
+      this.tripService.members$,
+      this.plannerData.meals$,
+      this.authService.currentUser$
+    ]).subscribe(([bringItems, personal, members, meals, user]) => {
+      this.bringItems = bringItems;
+      this.personalItems = personal;
+      this.members = members;
+      this.meals = meals;
+      this.currentUser = user;
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
+  get filteredItems(): BringItem[] {
+    return this.bringItems.filter((item) => {
+      if (this.selectedCategory !== 'all' && item.category !== this.selectedCategory) {
+        return false;
+      }
+      if (this.scopeFilter === 'open' && item.status !== 'open') {
+        return false;
+      }
+      if (this.scopeFilter === 'mine' && item.assigned_to !== this.currentUser?.id) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  get personalCheckedCount(): number {
+    return this.personalItems.filter((i) => i.checked).length;
+  }
+
+  assigneeName(item: BringItem): string {
+    if (item.assigned_to) {
+      return this.tripService.getMemberName(item.assigned_to, item.assigned_label);
+    }
+    return item.assigned_label || '';
+  }
+
+  assigneeProfile(item: BringItem): Profile | undefined {
+    if (!item.assigned_to) return undefined;
+    return this.members.find((m) => m.id === item.assigned_to);
+  }
+
+  mealTitle(mealId: string | null): string {
+    if (!mealId) return '';
+    return this.meals.find((m) => m.id === mealId)?.title || '';
+  }
+
+  canDelete(item: BringItem): boolean {
+    if (!this.currentUser) return false;
+    return (
+      item.created_by === this.currentUser.id ||
+      item.created_by === null ||
+      this.tripService.isCurrentUserTripAdmin()
+    );
+  }
+
+  async onAddGroupItem(): Promise<void> {
+    if (!this.newTitle.trim() || this.adding) return;
+    this.adding = true;
+    try {
+      await this.plannerData.addBringItem({
+        title: this.newTitle,
+        category: this.newCategory,
+        quantity: this.newQuantity,
+        assigned_to: this.newAssigneeId || null
+      });
+      this.newTitle = '';
+      this.newQuantity = '';
+      this.newAssigneeId = '';
+    } finally {
+      this.adding = false;
+    }
+  }
+
+  async onToggleClaim(item: BringItem): Promise<void> {
+    await this.plannerData.toggleClaimBringItem(item);
+  }
+
+  async onCycleStatus(item: BringItem): Promise<void> {
+    await this.plannerData.cycleBringStatus(item);
+  }
+
+  async onAssignMember(item: BringItem, memberId: string): Promise<void> {
+    if (!memberId) {
+      await this.plannerData.updateBringItem(item.id, {
+        assigned_to: null,
+        assigned_label: '',
+        status: 'open'
+      });
+      return;
+    }
+    const name = this.tripService.getMemberName(memberId, '');
+    await this.plannerData.updateBringItem(item.id, {
+      assigned_to: memberId,
+      assigned_label: name,
+      status: item.status === 'packed' ? 'packed' : 'claimed'
+    });
+  }
+
+  startEdit(item: BringItem): void {
+    this.editingItemId = item.id;
+    this.editTitle = item.title;
+    this.editCategory = item.category;
+    this.editQuantity = item.quantity || '';
+    this.editNotes = item.notes || '';
+  }
+
+  cancelEdit(): void {
+    this.editingItemId = null;
+  }
+
+  async saveEdit(item: BringItem): Promise<void> {
+    if (!this.editTitle.trim()) return;
+    await this.plannerData.updateBringItem(item.id, {
+      title: this.editTitle.trim(),
+      category: this.editCategory,
+      quantity: this.editQuantity.trim(),
+      notes: this.editNotes.trim()
+    });
+    this.editingItemId = null;
+  }
+
+  async onDeleteItem(itemId: string): Promise<void> {
+    await this.plannerData.deleteBringItem(itemId);
+  }
+
+  async onAddPersonal(): Promise<void> {
+    if (!this.newPersonalTitle.trim()) return;
+    await this.plannerData.addPersonalPackingItem(this.newPersonalTitle, this.newPersonalCategory);
+    this.newPersonalTitle = '';
+  }
+
+  async onLoadPersonalDefaults(): Promise<void> {
+    await this.plannerData.loadDefaultPersonalPacking();
+  }
+
+  async onTogglePersonal(item: PersonalPackingItem): Promise<void> {
+    await this.plannerData.togglePersonalPackingItem(item);
+  }
+
+  async onDeletePersonal(id: string): Promise<void> {
+    await this.plannerData.deletePersonalPackingItem(id);
+  }
+}
