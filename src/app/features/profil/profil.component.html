@@ -2,20 +2,43 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Profil & Verwaltung</h1>
-      <p class="page-subtitle">Persönliche Einstellungen, Gruppen-Wechsel und Admin-Bereich</p>
+      <p class="page-subtitle">Profilbild, Einstellungen, Gruppen-Wechsel und Admin-Bereich</p>
     </div>
   </div>
 
   <!-- Own Profile & Password -->
   <div class="grid sm:grid-cols-2 gap-4">
     <form (ngSubmit)="onSaveProfile()" class="card space-y-3.5">
-      <div class="flex items-center gap-3">
-        <app-avatar [name]="usernameDraft" [color]="colorDraft" size="md"></app-avatar>
-        <div>
-          <h2 class="section-title">Mein Profil</h2>
-          <p class="text-xs text-muted">{{ currentUser.email }}</p>
+      <div class="flex items-center gap-3.5">
+        <app-avatar
+          [name]="usernameDraft"
+          [color]="colorDraft"
+          [imageUrl]="currentUser.avatar_url || ''"
+          size="lg">
+        </app-avatar>
+        <div class="min-w-0 flex-1 space-y-1.5">
+          <div>
+            <h2 class="section-title">Mein Profil</h2>
+            <p class="text-xs text-muted truncate">{{ currentUser.email }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="btn btn-outline btn-sm cursor-pointer">
+              <span>{{ avatarUploading ? 'Lädt...' : 'Foto wählen' }}</span>
+              <input
+                type="file"
+                accept="image/*"
+                [disabled]="avatarUploading"
+                (change)="onAvatarSelected($event)"
+                class="hidden" />
+            </label>
+            <button *ngIf="currentUser.avatar_url" type="button" (click)="onRemoveAvatar()" class="btn btn-ghost btn-sm text-muted hover:text-danger">
+              Entfernen
+            </button>
+          </div>
         </div>
       </div>
+
+      <div *ngIf="profileError" class="alert-error">{{ profileError }}</div>
 
       <div>
         <label class="form-label" for="profName">Anzeigename</label>
@@ -23,7 +46,7 @@
       </div>
 
       <div>
-        <span class="form-label">Farbe</span>
+        <span class="form-label">Avatar-Farbe (Fallback)</span>
         <div class="flex flex-wrap gap-2">
           <button
             *ngFor="let c of avatarColors"
@@ -70,7 +93,6 @@
       </button>
     </div>
 
-    <!-- Trip Switcher List -->
     <div class="flex flex-wrap gap-2">
       <button
         *ngFor="let t of trips"
@@ -82,7 +104,6 @@
       </button>
     </div>
 
-    <!-- New Trip Form -->
     <form *ngIf="showNewTripForm && isAdmin" (ngSubmit)="onCreateTrip()" class="p-3.5 rounded-input bg-surface-alt/50 border border-border space-y-2.5">
       <div class="text-xs font-semibold text-main">Neuen Trip erstellen</div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -100,7 +121,6 @@
       </button>
     </form>
 
-    <!-- Join another trip -->
     <form (ngSubmit)="onJoinTrip()" class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-border">
       <input type="text" [(ngModel)]="joinCode" name="joinCode" placeholder="Einem anderen Trip per Code beitreten..." class="input-field flex-1" />
       <button type="submit" [disabled]="!joinCode.trim()" class="btn btn-outline shrink-0">Beitreten</button>
@@ -132,7 +152,18 @@
 
     <!-- Trip Settings -->
     <form (ngSubmit)="onSaveTripSettings()" class="card space-y-3.5">
-      <h2 class="section-title">Admin: Trip-Einstellungen ({{ activeTrip.title }})</h2>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h2 class="section-title">Admin: Trip-Einstellungen ({{ activeTrip.title }})</h2>
+        <label class="btn btn-outline btn-sm cursor-pointer self-start">
+          <span>{{ coverUploading ? 'Lade Titelbild...' : 'Titelbild ändern' }}</span>
+          <input
+            type="file"
+            accept="image/*"
+            [disabled]="coverUploading"
+            (change)="onCoverSelected($event)"
+            class="hidden" />
+        </label>
+      </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -174,6 +205,11 @@
         <input id="tripNotes" type="text" [(ngModel)]="tripPinnedNotes" name="tripPinnedNotes" class="input-field" />
       </div>
 
+      <div>
+        <label class="form-label" for="tripAccInfo">Infos zur Unterkunft</label>
+        <textarea id="tripAccInfo" rows="3" [(ngModel)]="tripAccommodationInfo" name="tripAccommodationInfo" class="textarea-field"></textarea>
+      </div>
+
       <div class="flex items-center justify-between">
         <span *ngIf="tripMsg" class="text-xs text-success">{{ tripMsg }}</span>
         <button type="submit" [disabled]="tripSaving" class="btn btn-primary ml-auto">Einstellungen speichern</button>
@@ -194,7 +230,7 @@
         <div *ngFor="let p of allProfiles" class="py-3 space-y-2">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
-              <app-avatar [name]="p.username" [color]="p.avatar_color" size="sm"></app-avatar>
+              <app-avatar [name]="p.username" [color]="p.avatar_color" [imageUrl]="p.avatar_url || ''" size="sm"></app-avatar>
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-medium text-main truncate">{{ p.username }}</span>

@@ -2,7 +2,7 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Orga</h1>
-      <p class="page-subtitle">Fahrgemeinschaften und offene Fragen zur Unterkunft & Planung</p>
+      <p class="page-subtitle">Fahrgemeinschaften, offene Fragen und gemeinsame Fotos</p>
     </div>
 
     <div class="seg-control self-start sm:self-auto">
@@ -10,7 +10,10 @@
         Autos ({{ cars.length }})
       </button>
       <button type="button" (click)="activeTab = 'questions'" [class.seg-tab-active]="activeTab === 'questions'" class="seg-tab">
-        Offene Fragen ({{ questions.length }})
+        Fragen ({{ questions.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'photos'" [class.seg-tab-active]="activeTab === 'photos'" class="seg-tab">
+        Fotos ({{ photos.length }})
       </button>
     </div>
   </div>
@@ -32,11 +35,17 @@
     <div class="grid sm:grid-cols-2 gap-3">
       <div *ngFor="let car of cars" class="card space-y-3">
         <div class="flex items-start justify-between gap-2">
-          <div>
-            <h2 class="text-base font-semibold text-main">Auto {{ car.driver_label }}</h2>
-            <p class="text-xs text-muted mt-0.5">
-              {{ car.departure_info || 'Abfahrtszeit noch offen' }}
-            </p>
+          <div class="flex items-center gap-2.5">
+            <app-avatar
+              [name]="car.driver_label"
+              [color]="profileById(car.driver_id)?.avatar_color || '#234236'"
+              [imageUrl]="profileById(car.driver_id)?.avatar_url || ''"
+              size="sm">
+            </app-avatar>
+            <div>
+              <h2 class="text-base font-semibold text-main">Auto {{ car.driver_label }}</h2>
+              <p class="text-xs text-muted">{{ car.departure_info || 'Abfahrtszeit noch offen' }}</p>
+            </div>
           </div>
           <span class="badge badge-neutral tabular-nums">
             {{ occupiedSeats(car) }} / {{ car.seats_total }} Plätze
@@ -47,12 +56,21 @@
           Gepäck: {{ car.trunk_notes }}
         </p>
 
-        <div class="text-xs space-y-1">
+        <div class="text-xs space-y-1.5">
           <div class="text-muted">Mitfahrer:</div>
-          <div class="flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <span class="badge badge-primary">{{ car.driver_label }} (Fährt)</span>
-            <span *ngFor="let name of passengerNames(car)" class="badge badge-neutral">{{ name }}</span>
-            <span *ngIf="passengerNames(car).length === 0" class="text-muted">Noch niemand eingetragen</span>
+            <span *ngFor="let p of passengerEntries(car)" class="badge badge-neutral inline-flex items-center gap-1">
+              <app-avatar
+                *ngIf="p.profile"
+                [name]="p.profile.username"
+                [color]="p.profile.avatar_color"
+                [imageUrl]="p.profile.avatar_url || ''"
+                size="xs">
+              </app-avatar>
+              <span>{{ p.name }}</span>
+            </span>
+            <span *ngIf="passengerEntries(car).length === 0" class="text-muted">Noch niemand eingetragen</span>
           </div>
         </div>
 
@@ -122,7 +140,6 @@
           </div>
         </div>
 
-        <!-- Answer box -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
           <input
             type="text"
@@ -136,6 +153,83 @@
         </div>
 
         <app-comments-panel entityType="question" [entityId]="q.id"></app-comments-panel>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- PHOTOS (Galerie) -->
+  <ng-container *ngIf="activeTab === 'photos'">
+    <div *ngIf="photoError" class="alert-error">{{ photoError }}</div>
+
+    <div class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+      <input
+        type="text"
+        [(ngModel)]="newPhotoCaption"
+        name="newPhotoCaption"
+        placeholder="Bildunterschrift (optional)"
+        class="input-field sm:col-span-5" />
+      <select [(ngModel)]="newPhotoCategory" name="newPhotoCategory" class="select-field sm:col-span-3">
+        <option value="trip">Urlaub / Gruppe</option>
+        <option value="cabin">Unterkunft</option>
+      </select>
+      <label class="btn btn-primary sm:col-span-4 cursor-pointer">
+        <span>{{ uploadingPhoto ? 'Lade hoch...' : 'Foto hochladen' }}</span>
+        <input
+          type="file"
+          accept="image/*"
+          [disabled]="uploadingPhoto"
+          (change)="onUploadPhoto($event)"
+          class="hidden" />
+      </label>
+    </div>
+
+    <div class="seg-control">
+      <button type="button" (click)="photoFilter = 'all'" [class.seg-tab-active]="photoFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
+      <button type="button" (click)="photoFilter = 'cabin'" [class.seg-tab-active]="photoFilter === 'cabin'" class="seg-tab !py-1 !text-xs">Unterkunft</button>
+      <button type="button" (click)="photoFilter = 'trip'" [class.seg-tab-active]="photoFilter === 'trip'" class="seg-tab !py-1 !text-xs">Urlaub</button>
+    </div>
+
+    <app-empty-state *ngIf="filteredPhotos.length === 0" title="Noch keine Fotos in dieser Kategorie"></app-empty-state>
+
+    <div *ngIf="filteredPhotos.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div *ngFor="let photo of filteredPhotos"
+           (click)="lightboxPhoto = photo"
+           class="card-flat overflow-hidden cursor-pointer group">
+        <div class="aspect-[4/3] bg-surface-alt overflow-hidden">
+          <img
+            [src]="photo.image_url"
+            [alt]="photo.caption || 'Foto'"
+            class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200" />
+        </div>
+        <div class="px-2.5 py-2 flex items-center justify-between gap-2 text-xs">
+          <span class="truncate text-main font-medium">{{ photo.caption || (photo.category === 'cabin' ? 'Unterkunft' : 'Urlaub') }}</span>
+          <span class="text-muted shrink-0">{{ photo.uploaded_by_name }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lightbox Modal -->
+    <div *ngIf="lightboxPhoto"
+         (click)="lightboxPhoto = null"
+         class="fixed inset-0 z-50 bg-black/75 p-4 flex items-center justify-center">
+      <div (click)="$event.stopPropagation()" class="card-flat max-w-3xl w-full overflow-hidden">
+        <div class="bg-black flex items-center justify-center max-h-[75vh]">
+          <img [src]="lightboxPhoto.image_url" [alt]="lightboxPhoto.caption" class="max-h-[75vh] w-auto object-contain" />
+        </div>
+        <div class="p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-main truncate">{{ lightboxPhoto.caption || 'Foto' }}</div>
+            <div class="text-xs text-muted">{{ lightboxPhoto.uploaded_by_name }}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button *ngIf="canDelete(lightboxPhoto.uploaded_by)" type="button" (click)="onDeletePhoto(lightboxPhoto)" class="btn btn-danger btn-sm">
+              Löschen
+            </button>
+            <button type="button" (click)="lightboxPhoto = null" class="btn btn-outline btn-sm">
+              Schließen
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </ng-container>

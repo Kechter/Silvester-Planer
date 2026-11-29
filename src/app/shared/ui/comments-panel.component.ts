@@ -1,15 +1,16 @@
 import { CommonModule } from '@angular/common';
 import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CommentEntityType, CommentItem } from 'src/app/core/models/planner.models';
+import { CommentEntityType, CommentItem, Profile } from 'src/app/core/models/planner.models';
 import { AuthService } from 'src/app/core/services/auth.service';
 import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
+import { AvatarComponent } from './avatar.component';
 
 @Component({
   selector: 'app-comments-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AvatarComponent],
   template: `
     <div class="mt-2">
       <button
@@ -24,10 +25,18 @@ import { TripService } from 'src/app/core/services/trip.service';
 
       <div *ngIf="expanded" class="mt-2.5 pl-3 border-l-2 border-border space-y-2">
         <div *ngFor="let c of comments" class="flex items-start justify-between gap-2 text-xs">
-          <div class="min-w-0">
-            <span class="font-semibold text-main">{{ c.author_name }}</span>
-            <span class="text-muted ml-1.5 tabular-nums">{{ formatTime(c.created_at) }}</span>
-            <p class="text-main/90 mt-0.5 break-words">{{ c.body }}</p>
+          <div class="flex items-start gap-2 min-w-0">
+            <app-avatar
+              [name]="c.author_name"
+              [color]="authorProfile(c.author_id)?.avatar_color || '#234236'"
+              [imageUrl]="authorProfile(c.author_id)?.avatar_url || ''"
+              size="xs">
+            </app-avatar>
+            <div class="min-w-0">
+              <span class="font-semibold text-main">{{ c.author_name }}</span>
+              <span class="text-muted ml-1.5 tabular-nums">{{ formatTime(c.created_at) }}</span>
+              <p class="text-main/90 mt-0.5 break-words">{{ c.body }}</p>
+            </div>
           </div>
           <button
             *ngIf="canDelete(c)"
@@ -75,6 +84,11 @@ export class CommentsPanelComponent {
 
   get comments(): CommentItem[] {
     return this.plannerData.getCommentsFor(this.entityType, this.entityId);
+  }
+
+  authorProfile(authorId: string | null): Profile | undefined {
+    if (!authorId) return undefined;
+    return this.tripService.members$.value.find((m) => m.id === authorId);
   }
 
   canDelete(comment: CommentItem): boolean {

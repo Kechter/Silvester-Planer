@@ -17,11 +17,16 @@ import {
   GameType,
   Meal,
   PersonalPackingItem,
+  PhotoCategory,
+  Poll,
+  PollOption,
   Question,
   QuestionStatus,
+  TripPhoto,
   VoteValue
 } from '../models/planner.models';
 import { convertToEur } from '../utils/expense.utils';
+import { compressImage } from '../utils/image.utils';
 import { AuthService } from './auth.service';
 import { SupabaseClientService } from './supabase-client.service';
 import { TripService } from './trip.service';
@@ -38,6 +43,8 @@ export class PlannerDataService implements OnDestroy {
   readonly questions$ = new BehaviorSubject<Question[]>([]);
   readonly expenses$ = new BehaviorSubject<Expense[]>([]);
   readonly comments$ = new BehaviorSubject<CommentItem[]>([]);
+  readonly polls$ = new BehaviorSubject<Poll[]>([]);
+  readonly tripPhotos$ = new BehaviorSubject<TripPhoto[]>([]);
   readonly loading$ = new BehaviorSubject<boolean>(false);
 
   private activeTripSub?: Subscription;
@@ -81,6 +88,8 @@ export class PlannerDataService implements OnDestroy {
     this.questions$.next([]);
     this.expenses$.next([]);
     this.comments$.next([]);
+    this.polls$.next([]);
+    this.tripPhotos$.next([]);
   }
 
   private setupRealtime(tripId: string): void {
@@ -113,7 +122,16 @@ export class PlannerDataService implements OnDestroy {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter }, () => {
         void this.loadComments(tripId);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'polls', filter }, () => {
+        void this.loadPolls(tripId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_photos', filter }, () => {
+        void this.loadTripPhotos(tripId);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter }, () => {
+        void this.tripService.loadMembersForTrip(tripId);
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, () => {
         void this.tripService.loadMembersForTrip(tripId);
       })
       .subscribe();
@@ -138,7 +156,9 @@ export class PlannerDataService implements OnDestroy {
         this.loadCars(tripId),
         this.loadQuestions(tripId),
         this.loadExpenses(tripId),
-        this.loadComments(tripId)
+        this.loadComments(tripId),
+        this.loadPolls(tripId),
+        this.loadTripPhotos(tripId)
       ]);
     } finally {
       this.loading$.next(false);
@@ -1032,5 +1052,217 @@ export class PlannerDataService implements OnDestroy {
 
     await this.supabaseClient.client!.from('comments').delete().eq('id', commentId);
     await this.loadComments(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Polls (Kurz-Umfragen)
+  // ---------------------------------------------------------------------------
+  private async loadPolls(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.polls$.next((state.polls || []).filter((p) => p.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('polls')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.polls$.next(data as Poll[]);
+  }
+
+  async addPoll(input: { question: string; options: string[]; multiple_choice: boolean }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    const cleanOptions: PollOption[] = input.options
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0)
+      .map((label, idx) => ({ id: `opt_${Date.now()}_${idx}`, label }));
+
+    if (!tripId || !user || !input.question.trim() || cleanOptions.length < 2) return;
+
+    const payload = {
+      trip_id: tripId,
+      question: input.question.trim(),
+      options: cleanOptions,
+      multiple_choice: input.multiple_choice,
+      votes: {} as Record<string, string[]>,
+      closed: false,
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.polls = state.polls || [];
+      state.polls.push({ ...payload, id: 'poll-' + Date.now(), created_at: new Date().toISOString() });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadPolls(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('polls').insert(payload);
+    await this.loadPolls(tripId);
+  }
+
+  async votePoll(poll: Poll, optionId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user || poll.closed) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = (state.polls || []).findIndex((p) => p.id === poll.id);
+      if (idx >= 0) {
+        const target = state.polls[idx];
+        const curr = Array.isArray(target.votes?.[user.id]) ? [...target.votes[user.id]] : [];
+        let next: string[];
+        if (target.multiple_choice) {
+          next = curr.includes(optionId) ? curr.filter((x) => x !== optionId) : [...curr, optionId];
+        } else {
+          next = curr.includes(optionId) ? [] : [optionId];
+        }
+        target.votes = { ...(target.votes || {}), [user.id]: next };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadPolls(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.rpc('vote_poll', {
+      p_poll_id: poll.id,
+      p_option_id: optionId
+    });
+    await this.loadPolls(tripId);
+  }
+
+  async togglePollClosed(poll: Poll): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = (state.polls || []).findIndex((p) => p.id === poll.id);
+      if (idx >= 0) {
+        state.polls[idx] = { ...state.polls[idx], closed: !poll.closed };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadPolls(tripId);
+      }
+      return;
+    }
+
+    await this.supabaseClient.client!.from('polls').update({ closed: !poll.closed }).eq('id', poll.id);
+    await this.loadPolls(tripId);
+  }
+
+  async deletePoll(pollId: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.polls = (state.polls || []).filter((p) => p.id !== pollId);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadPolls(tripId);
+      return;
+    }
+
+    await this.supabaseClient.client!.from('polls').delete().eq('id', pollId);
+    await this.loadPolls(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trip Photos (Galerie)
+  // ---------------------------------------------------------------------------
+  private async loadTripPhotos(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.tripPhotos$.next((state.tripPhotos || []).filter((p) => p.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('trip_photos')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: false });
+    if (data) this.tripPhotos$.next(data as TripPhoto[]);
+  }
+
+  async uploadTripPhoto(file: File, caption = '', category: PhotoCategory = 'trip'): Promise<{ error?: string }> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    if (!tripId || !user) return { error: 'Nicht angemeldet.' };
+
+    try {
+      const { blob, dataUrl } = await compressImage(file, { maxSize: 1400, squareCrop: false, quality: 0.82 });
+
+      if (this.supabaseClient.isDemoMode) {
+        const state = this.supabaseClient.getDemoState();
+        state.tripPhotos = state.tripPhotos || [];
+        state.tripPhotos.unshift({
+          id: 'ph-' + Date.now(),
+          trip_id: tripId,
+          image_url: dataUrl,
+          caption: caption.trim(),
+          category,
+          uploaded_by: user.id,
+          uploaded_by_name: user.username,
+          created_at: new Date().toISOString()
+        });
+        this.supabaseClient.saveDemoState(state);
+        await this.loadTripPhotos(tripId);
+        return {};
+      }
+
+      const path = `trips/${tripId}/gallery/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+      const { error: uploadErr } = await this.supabaseClient.client!.storage
+        .from('trip-media')
+        .upload(path, blob, { upsert: false, contentType: 'image/jpeg' });
+
+      if (uploadErr) {
+        return { error: uploadErr.message };
+      }
+
+      const { data: pub } = this.supabaseClient.client!.storage
+        .from('trip-media')
+        .getPublicUrl(path);
+
+      const { error: insErr } = await this.supabaseClient.client!.from('trip_photos').insert({
+        trip_id: tripId,
+        image_url: pub.publicUrl,
+        storage_path: path,
+        caption: caption.trim(),
+        category,
+        uploaded_by: user.id,
+        uploaded_by_name: user.username
+      });
+
+      if (insErr) {
+        return { error: insErr.message };
+      }
+
+      await this.loadTripPhotos(tripId);
+      return {};
+    } catch (err: any) {
+      return { error: err?.message || 'Upload fehlgeschlagen.' };
+    }
+  }
+
+  async deleteTripPhoto(photo: TripPhoto): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.tripPhotos = (state.tripPhotos || []).filter((p) => p.id !== photo.id);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadTripPhotos(tripId);
+      return;
+    }
+
+    if (photo.storage_path) {
+      await this.supabaseClient.client!.storage.from('trip-media').remove([photo.storage_path]);
+    }
+    await this.supabaseClient.client!.from('trip_photos').delete().eq('id', photo.id);
+    await this.loadTripPhotos(tripId);
   }
 }

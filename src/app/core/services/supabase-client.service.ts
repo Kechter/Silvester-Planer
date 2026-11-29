@@ -10,13 +10,15 @@ import {
   Expense,
   Meal,
   PersonalPackingItem,
+  Poll,
   Profile,
   Question,
   Trip,
-  TripMember
+  TripMember,
+  TripPhoto
 } from '../models/planner.models';
 
-export const DEMO_STORAGE_KEY = 'urlaubsplaner_demo_v1';
+export const DEMO_STORAGE_KEY = 'urlaubsplaner_demo_v2';
 
 export interface DemoStorageState {
   profiles: Profile[];
@@ -33,6 +35,8 @@ export interface DemoStorageState {
   questions: Question[];
   expenses: Expense[];
   comments: CommentItem[];
+  polls: Poll[];
+  tripPhotos: TripPhoto[];
 }
 
 @Injectable({
@@ -145,11 +149,14 @@ export class SupabaseClientService {
       {
         id: tripId,
         title: 'Silvester 2026/27',
-        subtitle: 'Tschechien · Gruppenhaus',
+        subtitle: 'Chalupa Sudkáč · Sudkův Důl (Bezirk Pelhřimov)',
         start_date: '2026-12-30',
         end_date: '2027-01-03',
-        location: 'Tschechien',
-        accommodation_url: '',
+        location: 'Sudkův Důl (Obrataň), Bezirk Pelhřimov, Tschechien',
+        accommodation_url: 'https://www.e-chalupy.cz/ubytovani-sudkuv-dul-chalupa-sudkac-pronajem-o6011',
+        accommodation_info:
+          'Historisches Bauernhaus (bis 13 Personen, 4 Schlafzimmer: EG Doppelzimmer + Ofenbett-Zimmer, DG 3er- & 5er-Zimmer). Küche voll ausgestattet: Cerankochfeld, Backofen, Mikrowelle, Spülmaschine, Kühl-/Gefrierkombi, Kaffeemaschine, Wasserkocher. Wohnzimmer mit Kachelofen, WLAN, TV, Waschmaschine. Parken: bis 3 Autos in abschließbarer Scheune. Bettwäsche & Handtücher: selbst mitbringen oder 100 CZK/Person vor Ort. Hinweis: keine Sauna direkt im Haus.',
+        cover_image_url: 'assets/cabin/cover.jpg',
         pinned_notes: 'Dresscode: Schick für Silvester und Cider-Abend',
         invite_code: 'silvester26',
         czk_rate: 25.0,
@@ -641,6 +648,48 @@ export class SupabaseClientService {
       }
     ];
 
+    const polls: Poll[] = [
+      {
+        id: 'poll-burg',
+        trip_id: tripId,
+        question: 'Welche Burg wollen wir besuchen?',
+        options: [
+          { id: 'burg1', label: 'Burg 1' },
+          { id: 'burg2', label: 'Burg 2' },
+          { id: 'egal', label: 'Mir egal' }
+        ],
+        multiple_choice: false,
+        votes: { 'demo-jonathan': ['burg1'] },
+        closed: false,
+        created_by: 'demo-jonathan',
+        created_at: now
+      },
+      {
+        id: 'poll-stadt',
+        trip_id: tripId,
+        question: 'Welche Stadt für den Ausflug?',
+        options: [
+          { id: 'tabor', label: 'Tábor' },
+          { id: 'pelhrimov', label: 'Pelhřimov' },
+          { id: 'beide', label: 'Beide / spontan' }
+        ],
+        multiple_choice: false,
+        votes: { 'demo-paul': ['tabor'] },
+        closed: false,
+        created_by: 'demo-jonathan',
+        created_at: now
+      }
+    ];
+
+    const tripPhotos: TripPhoto[] = [
+      { id: 'ph-cover', trip_id: tripId, image_url: 'assets/cabin/cover.jpg', caption: 'Chalupa Sudkáč – Außenansicht', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-1', trip_id: tripId, image_url: 'assets/cabin/cabin-1.jpg', caption: 'Chalupa Sudkáč – Ansicht 1', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-2', trip_id: tripId, image_url: 'assets/cabin/cabin-2.jpg', caption: 'Chalupa Sudkáč – Ansicht 2', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-3', trip_id: tripId, image_url: 'assets/cabin/cabin-3.jpg', caption: 'Chalupa Sudkáč – Ansicht 3', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-4', trip_id: tripId, image_url: 'assets/cabin/cabin-4.jpg', caption: 'Chalupa Sudkáč – Ansicht 4', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-5', trip_id: tripId, image_url: 'assets/cabin/cabin-5.jpg', caption: 'Chalupa Sudkáč – Ansicht 5', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now }
+    ];
+
     const state: DemoStorageState = {
       profiles,
       passwords,
@@ -655,7 +704,9 @@ export class SupabaseClientService {
       cars,
       questions,
       expenses: [],
-      comments: []
+      comments: [],
+      polls,
+      tripPhotos
     };
 
     this.saveDemoState(state);

@@ -11,7 +11,8 @@ import {
   Meal,
   Profile,
   Question,
-  Trip
+  Trip,
+  TripPhoto
 } from 'src/app/core/models/planner.models';
 import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
@@ -32,9 +33,11 @@ export class PlanComponent implements OnInit, OnDestroy {
   bringItems: BringItem[] = [];
   cars: Car[] = [];
   questions: Question[] = [];
+  photos: TripPhoto[] = [];
 
   days: string[] = [];
   statusLabels = ACTIVITY_STATUS_LABELS;
+  showAccommodationDetails = false;
 
   private sub?: Subscription;
 
@@ -52,8 +55,9 @@ export class PlanComponent implements OnInit, OnDestroy {
       this.plannerData.activities$,
       this.plannerData.bringItems$,
       this.plannerData.cars$,
-      this.plannerData.questions$
-    ]).subscribe(([trip, trips, members, meals, activities, bringItems, cars, questions]) => {
+      this.plannerData.questions$,
+      this.plannerData.tripPhotos$
+    ]).subscribe(([trip, trips, members, meals, activities, bringItems, cars, questions, photos]) => {
       this.trip = trip;
       this.trips = trips;
       this.members = members;
@@ -62,6 +66,7 @@ export class PlanComponent implements OnInit, OnDestroy {
       this.bringItems = bringItems;
       this.cars = cars;
       this.questions = questions;
+      this.photos = photos;
       this.days = trip ? getTripDays(trip.start_date, trip.end_date) : [];
     });
   }
@@ -72,6 +77,11 @@ export class PlanComponent implements OnInit, OnDestroy {
 
   onSwitchTrip(tripId: string): void {
     void this.tripService.selectTrip(tripId);
+  }
+
+  get cabinPreviewPhotos(): TripPhoto[] {
+    const cabin = this.photos.filter((p) => p.category === 'cabin');
+    return (cabin.length > 0 ? cabin : this.photos).slice(0, 4);
   }
 
   get countdownText(): string {

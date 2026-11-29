@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnChanges } from '@angular/core';
 
 @Component({
   selector: 'app-avatar',
@@ -7,18 +7,35 @@ import { Component, Input } from '@angular/core';
   imports: [CommonModule],
   template: `
     <span
-      class="inline-flex items-center justify-center rounded-full font-semibold text-white shrink-0 select-none"
+      class="inline-flex items-center justify-center rounded-full font-semibold text-white shrink-0 select-none overflow-hidden"
       [ngClass]="sizeClass"
-      [style.background-color]="color || '#234236'"
+      [style.background-color]="showImage ? 'transparent' : (color || '#234236')"
       [title]="name">
-      {{ initials }}
+      <img
+        *ngIf="showImage"
+        [src]="imageUrl"
+        [alt]="name"
+        (error)="imgFailed = true"
+        class="w-full h-full object-cover" />
+      <ng-container *ngIf="!showImage">{{ initials }}</ng-container>
     </span>
   `
 })
-export class AvatarComponent {
+export class AvatarComponent implements OnChanges {
   @Input() name = '';
   @Input() color = '#234236';
-  @Input() size: 'xs' | 'sm' | 'md' = 'sm';
+  @Input() imageUrl = '';
+  @Input() size: 'xs' | 'sm' | 'md' | 'lg' = 'sm';
+
+  imgFailed = false;
+
+  ngOnChanges(): void {
+    this.imgFailed = false;
+  }
+
+  get showImage(): boolean {
+    return Boolean(this.imageUrl && !this.imgFailed);
+  }
 
   get initials(): string {
     const clean = (this.name || '?').trim();
@@ -33,6 +50,7 @@ export class AvatarComponent {
   get sizeClass(): string {
     if (this.size === 'xs') return 'w-5 h-5 text-[10px]';
     if (this.size === 'md') return 'w-9 h-9 text-xs';
+    if (this.size === 'lg') return 'w-14 h-14 text-base';
     return 'w-7 h-7 text-[11px]';
   }
 }

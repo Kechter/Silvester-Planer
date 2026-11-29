@@ -1,61 +1,103 @@
 <div *ngIf="trip" class="page-container">
   <!-- Trip Header Card -->
-  <div class="card space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <h1 class="page-title">{{ trip.title }}</h1>
-          <span *ngIf="countdownText" class="badge badge-primary tabular-nums">{{ countdownText }}</span>
+  <div class="card-flat overflow-hidden">
+    <!-- Optional Cover Photo -->
+    <div *ngIf="trip.cover_image_url" class="relative h-44 sm:h-56 w-full bg-surface-alt border-b border-border">
+      <img
+        [src]="trip.cover_image_url"
+        [alt]="trip.title"
+        class="w-full h-full object-cover" />
+    </div>
+
+    <div class="p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="page-title">{{ trip.title }}</h1>
+            <span *ngIf="countdownText" class="badge badge-primary tabular-nums">{{ countdownText }}</span>
+          </div>
+          <p class="text-sm text-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="tabular-nums font-medium text-main">{{ dateRangeText }}</span>
+            <span *ngIf="trip.subtitle">{{ trip.subtitle }}</span>
+            <span *ngIf="trip.location && !trip.subtitle">{{ trip.location }}</span>
+            <a *ngIf="trip.accommodation_url"
+               [href]="trip.accommodation_url"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="text-brand-primary hover:underline font-medium">
+              Unterkunft öffnen
+            </a>
+          </p>
         </div>
-        <p class="text-sm text-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="tabular-nums font-medium text-main">{{ dateRangeText }}</span>
-          <span *ngIf="trip.subtitle">{{ trip.subtitle }}</span>
-          <span *ngIf="trip.location && !trip.subtitle">{{ trip.location }}</span>
-          <a *ngIf="trip.accommodation_url"
-             [href]="trip.accommodation_url"
-             target="_blank"
-             rel="noopener noreferrer"
-             class="text-brand-primary hover:underline">
-            Unterkunft öffnen
+
+        <div *ngIf="trips.length > 1" class="shrink-0">
+          <select
+            [ngModel]="trip.id"
+            (ngModelChange)="onSwitchTrip($event)"
+            aria-label="Trip wechseln"
+            class="select-field !min-h-[34px] !py-1 !text-xs">
+            <option *ngFor="let t of trips" [value]="t.id">{{ t.title }}</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Pinned Group Notes -->
+      <div *ngIf="trip.pinned_notes"
+           class="px-3.5 py-2.5 rounded-input bg-surface-alt/70 border border-border text-sm text-main flex items-start gap-2.5">
+        <svg class="w-4 h-4 text-brand-primary shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
+        </svg>
+        <span>{{ trip.pinned_notes }}</span>
+      </div>
+
+      <!-- Accommodation Info & Cabin Preview -->
+      <div *ngIf="trip.accommodation_info || cabinPreviewPhotos.length > 0"
+           class="border border-border rounded-input bg-surface-alt/35 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            (click)="showAccommodationDetails = !showAccommodationDetails"
+            class="flex items-center gap-2 text-xs font-semibold text-main hover:text-brand-primary transition-colors">
+            <svg class="w-4 h-4 text-brand-primary" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+            </svg>
+            <span>Infos zur Unterkunft</span>
+            <span class="text-muted font-normal">{{ showAccommodationDetails ? '(weniger)' : '(anzeigen)' }}</span>
+          </button>
+          <a routerLink="/orga" [queryParams]="{ tab: 'photos' }" class="text-xs text-brand-primary hover:underline">
+            Alle Fotos ({{ photos.length }})
           </a>
+        </div>
+
+        <p *ngIf="showAccommodationDetails && trip.accommodation_info" class="text-xs text-main/90 leading-relaxed">
+          {{ trip.accommodation_info }}
         </p>
+
+        <div *ngIf="cabinPreviewPhotos.length > 0" class="grid grid-cols-4 gap-2">
+          <a *ngFor="let p of cabinPreviewPhotos"
+             routerLink="/orga"
+             [queryParams]="{ tab: 'photos' }"
+             class="block aspect-[4/3] rounded overflow-hidden border border-border bg-surface-alt hover:opacity-90 transition-opacity">
+            <img [src]="p.image_url" [alt]="p.caption" class="w-full h-full object-cover" />
+          </a>
+        </div>
       </div>
 
-      <!-- Subtle trip switcher only if user belongs to multiple trips -->
-      <div *ngIf="trips.length > 1" class="shrink-0">
-        <select
-          [ngModel]="trip.id"
-          (ngModelChange)="onSwitchTrip($event)"
-          aria-label="Trip wechseln"
-          class="select-field !min-h-[34px] !py-1 !text-xs">
-          <option *ngFor="let t of trips" [value]="t.id">{{ t.title }}</option>
-        </select>
+      <!-- Compact Flat Status Strip -->
+      <div class="grid grid-cols-3 divide-x divide-border border border-border rounded-input bg-surface">
+        <a routerLink="/mitbringen" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+          <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openBringCount }}</div>
+          <div class="text-[11px] sm:text-xs text-muted">Offene Mitbringsel</div>
+        </a>
+        <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+          <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openQuestionsCount }}</div>
+          <div class="text-[11px] sm:text-xs text-muted">Offene Fragen</div>
+        </a>
+        <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+          <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ freeCarSeats }}</div>
+          <div class="text-[11px] sm:text-xs text-muted">Freie Autoplätze</div>
+        </a>
       </div>
-    </div>
-
-    <!-- Pinned Group Notes -->
-    <div *ngIf="trip.pinned_notes"
-         class="px-3.5 py-2.5 rounded-input bg-surface-alt/70 border border-border text-sm text-main flex items-start gap-2.5">
-      <svg class="w-4 h-4 text-brand-primary shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
-      </svg>
-      <span>{{ trip.pinned_notes }}</span>
-    </div>
-
-    <!-- Compact Flat Status Strip -->
-    <div class="grid grid-cols-3 divide-x divide-border border border-border rounded-input bg-surface">
-      <a routerLink="/mitbringen" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
-        <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openBringCount }}</div>
-        <div class="text-[11px] sm:text-xs text-muted">Offene Mitbringsel</div>
-      </a>
-      <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
-        <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openQuestionsCount }}</div>
-        <div class="text-[11px] sm:text-xs text-muted">Offene Fragen</div>
-      </a>
-      <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
-        <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ freeCarSeats }}</div>
-        <div class="text-[11px] sm:text-xs text-muted">Freie Autoplätze</div>
-      </a>
     </div>
   </div>
 

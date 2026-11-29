@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { Profile, Trip, TripMember } from '../models/planner.models';
+import { compressImage } from '../utils/image.utils';
 import { AuthService } from './auth.service';
 import { SupabaseClientService } from './supabase-client.service';
 
@@ -33,6 +34,10 @@ export class TripService {
       if (this.loadedForUserId !== user.id) {
         this.loadedForUserId = user.id;
         void this.loadTrips();
+      } else if (this.members$.value.length > 0) {
+        this.members$.next(
+          this.members$.value.map((m) => (m.id === user.id ? user : m))
+        );
       }
     });
   }
@@ -180,6 +185,8 @@ export class TripService {
         | 'end_date'
         | 'location'
         | 'accommodation_url'
+        | 'accommodation_info'
+        | 'cover_image_url'
         | 'pinned_notes'
         | 'invite_code'
         | 'czk_rate'
@@ -216,6 +223,38 @@ export class TripService {
       this.trips$.next(this.trips$.value.map((t) => (t.id === updated.id ? updated : t)));
     }
     return { error };
+  }
+
+  async uploadTripCover(file: File): Promise<{ error: any }> {
+    const trip = this.activeTrip$.value;
+    if (!trip) {
+      return { error: new Error('Kein aktiver Trip ausgewählt.') };
+    }
+
+    try {
+      const { blob, dataUrl } = await compressImage(file, { maxSize: 1400, squareCrop: false, quality: 0.82 });
+
+      if (this.supabaseClient.isDemoMode) {
+        return await this.updateActiveTrip({ cover_image_url: dataUrl });
+      }
+
+      const path = `trips/${trip.id}/cover.jpg`;
+      const { error: uploadErr } = await this.supabaseClient.client!.storage
+        .from('trip-media')
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+
+      if (uploadErr) {
+        return { error: uploadErr };
+      }
+
+      const { data: pub } = this.supabaseClient.client!.storage
+        .from('trip-media')
+        .getPublicUrl(path);
+
+      return await this.updateActiveTrip({ cover_image_url: `${pub.publicUrl}?t=${Date.now()}` });
+    } catch (err) {
+      return { error: err };
+    }
   }
 
   async createTrip(input: {

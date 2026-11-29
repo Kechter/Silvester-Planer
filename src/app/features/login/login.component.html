@@ -159,7 +159,7 @@
           (click)="onDemoLogin(p)"
           [disabled]="demoLoadingId !== null"
           class="flex items-center gap-2 px-2.5 py-2 rounded-btn border border-border bg-surface hover:bg-surface-alt text-left transition-colors">
-          <app-avatar [name]="p.username" [color]="p.avatar_color" size="xs"></app-avatar>
+          <app-avatar [name]="p.username" [color]="p.avatar_color" [imageUrl]="p.avatar_url || ''" size="xs"></app-avatar>
           <span class="text-xs font-medium text-main truncate">{{ p.username }}</span>
           <span *ngIf="p.role === 'admin'" class="text-[10px] text-brand-primary ml-auto">Admin</span>
         </button>

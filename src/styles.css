@@ -32,6 +32,27 @@
   --shadow-card: 0 1px 2px rgba(29, 28, 26, 0.04);
 }
 
+[data-theme="dark"] {
+  --bg-canvas: 20 20 19;             /* #141413 Matte charcoal */
+  --bg-surface: 29 29 27;            /* #1D1D1B Elevated card */
+  --bg-surface-alt: 39 38 35;        /* #272623 Soft dark stone */
+  --bg-header: 25 25 23;             /* #191917 Header bar */
+
+  --text-main: 237 234 228;          /* #EDEAE4 Warm off-white */
+  --text-muted: 158 152 143;         /* #9E988F Muted stone */
+  --text-on-primary: 20 20 19;
+
+  --color-primary: 125 178 152;      /* #7DB298 Muted sage pine */
+  --color-primary-hover: 147 196 172;/* #93C4AC */
+  --color-border: 52 50 46;          /* #34322E Subtle rule */
+
+  --color-success: 95 178 130;
+  --color-warning: 217 159 56;
+  --color-danger: 220 105 105;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
 @layer base {
   html, body {
     height: 100%;

@@ -6,6 +6,7 @@ export interface Profile {
   username: string;
   role: UserRole;
   avatar_color: string;
+  avatar_url?: string;
   updated_at?: string;
 }
 
@@ -17,6 +18,8 @@ export interface Trip {
   end_date: string;   // YYYY-MM-DD
   location: string;
   accommodation_url: string;
+  accommodation_info?: string;
+  cover_image_url?: string;
   pinned_notes: string;
   invite_code: string;
   czk_rate: number;
@@ -208,3 +211,34 @@ export const DEFAULT_PERSONAL_PACKING: Array<{ title: string; category: string }
   { title: 'Ausweis & Krankenkassenkarte', category: 'Dokumente' },
   { title: 'Bargeld / Tschechische Kronen (CZK)', category: 'Geld' }
 ];
+
+export interface PollOption {
+  id: string;
+  label: string;
+}
+
+export interface Poll {
+  id: string;
+  trip_id: string;
+  question: string;
+  options: PollOption[];
+  multiple_choice: boolean;
+  votes: Record<string, string[]>;
+  closed: boolean;
+  created_by: string | null;
+  created_at?: string;
+}
+
+export type PhotoCategory = 'cabin' | 'trip';
+
+export interface TripPhoto {
+  id: string;
+  trip_id: string;
+  image_url: string;
+  storage_path?: string;
+  caption: string;
+  category: PhotoCategory;
+  uploaded_by: string | null;
+  uploaded_by_name: string;
+  created_at?: string;
+}

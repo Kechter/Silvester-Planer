@@ -138,6 +138,7 @@
                   *ngIf="assigneeProfile(item) as prof"
                   [name]="prof.username"
                   [color]="prof.avatar_color"
+                  [imageUrl]="prof.avatar_url || ''"
                   size="xs">
                 </app-avatar>
                 <select

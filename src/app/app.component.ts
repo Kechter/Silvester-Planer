@@ -8,6 +8,7 @@ import { Profile, Trip } from './core/models/planner.models';
 import { AuthService } from './core/services/auth.service';
 import { PlannerDataService } from './core/services/planner-data.service';
 import { SupabaseClientService } from './core/services/supabase-client.service';
+import { ThemeService } from './core/services/theme.service';
 import { TripService } from './core/services/trip.service';
 import { AvatarComponent } from './shared/ui/avatar.component';
 
@@ -32,6 +33,7 @@ export class AppComponent implements OnInit, OnDestroy {
   constructor(
     public readonly authService: AuthService,
     public readonly supabaseClient: SupabaseClientService,
+    public readonly themeService: ThemeService,
     public readonly tripService: TripService,
     private readonly plannerData: PlannerDataService,
     private readonly router: Router,

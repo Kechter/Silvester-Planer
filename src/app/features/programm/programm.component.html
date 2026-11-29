@@ -2,17 +2,20 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Programm</h1>
-      <p class="page-subtitle">Essensplan, Aktivitäten mit Abstimmung und gemeinsame Spieleliste</p>
+      <p class="page-subtitle">Essensplan, Aktivitäten, Kurz-Umfragen und gemeinsame Spieleliste</p>
     </div>
 
-    <div class="seg-control self-start sm:self-auto">
-      <button type="button" (click)="activeTab = 'meals'" [class.seg-tab-active]="activeTab === 'meals'" class="seg-tab">
+    <div class="seg-control self-start sm:self-auto overflow-x-auto max-w-full no-scrollbar">
+      <button type="button" (click)="activeTab = 'meals'" [class.seg-tab-active]="activeTab === 'meals'" class="seg-tab whitespace-nowrap">
         Essen ({{ meals.length }})
       </button>
-      <button type="button" (click)="activeTab = 'activities'" [class.seg-tab-active]="activeTab === 'activities'" class="seg-tab">
+      <button type="button" (click)="activeTab = 'activities'" [class.seg-tab-active]="activeTab === 'activities'" class="seg-tab whitespace-nowrap">
         Aktivitäten ({{ activities.length }})
       </button>
-      <button type="button" (click)="activeTab = 'games'" [class.seg-tab-active]="activeTab === 'games'" class="seg-tab">
+      <button type="button" (click)="activeTab = 'polls'" [class.seg-tab-active]="activeTab === 'polls'" class="seg-tab whitespace-nowrap">
+        Umfragen ({{ polls.length }})
+      </button>
+      <button type="button" (click)="activeTab = 'games'" [class.seg-tab-active]="activeTab === 'games'" class="seg-tab whitespace-nowrap">
         Spiele ({{ gameItems.length }})
       </button>
     </div>
@@ -50,7 +53,6 @@
           </div>
         </div>
 
-        <!-- Cook Team Chips -->
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="text-muted mr-1">Koch-Team:</span>
           <button
@@ -63,7 +65,6 @@
           </button>
         </div>
 
-        <!-- Linked Ingredients (syncs with Mitbringen -> food) -->
         <div class="pt-2 border-t border-border space-y-2">
           <div *ngIf="ingredientsForMeal(meal.id).length > 0" class="flex flex-wrap gap-1.5">
             <span *ngFor="let ing of ingredientsForMeal(meal.id)"
@@ -152,7 +153,6 @@
           </div>
         </div>
 
-        <!-- Voting -->
         <div class="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
@@ -184,6 +184,122 @@
         </div>
 
         <app-comments-panel entityType="activity" [entityId]="act.id"></app-comments-panel>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- POLLS (Kurz-Umfragen) -->
+  <ng-container *ngIf="activeTab === 'polls'">
+    <form (ngSubmit)="onAddPoll()" class="card space-y-3">
+      <div class="text-xs font-semibold text-main">Neue Kurz-Umfrage</div>
+      <input
+        type="text"
+        [(ngModel)]="newPollQuestion"
+        name="newPollQuestion"
+        placeholder="Frage (z. B. Wann fahren wir nach Prag?)"
+        class="input-field" />
+
+      <div class="grid sm:grid-cols-2 gap-2">
+        <div *ngFor="let opt of newPollOptions; let i = index; trackBy: trackOptionIndex" class="flex items-center gap-1.5">
+          <input
+            type="text"
+            [(ngModel)]="newPollOptions[i]"
+            [name]="'pollOpt-' + i"
+            [placeholder]="'Option ' + (i + 1)"
+            class="input-field !min-h-[34px] !py-1 !text-xs flex-1" />
+          <button
+            *ngIf="newPollOptions.length > 2"
+            type="button"
+            (click)="removePollOptionField(i)"
+            class="btn btn-ghost btn-sm !px-2 text-muted hover:text-danger">
+            ×
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-4">
+          <button type="button" (click)="addPollOptionField()" [disabled]="newPollOptions.length >= 8" class="btn btn-outline btn-sm">
+            + Option
+          </button>
+          <label class="inline-flex items-center gap-1.5 text-xs text-muted cursor-pointer">
+            <input type="checkbox" [(ngModel)]="newPollMultiple" name="newPollMultiple" class="accent-brand-primary rounded" />
+            <span>Mehrfachauswahl</span>
+          </label>
+        </div>
+
+        <button type="submit" [disabled]="!canCreatePoll" class="btn btn-primary btn-sm">
+          Umfrage starten
+        </button>
+      </div>
+    </form>
+
+    <app-empty-state *ngIf="polls.length === 0" title="Noch keine Umfragen erstellt"></app-empty-state>
+
+    <div class="space-y-3">
+      <div *ngFor="let poll of polls" class="card space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-main">{{ poll.question }}</h2>
+              <span *ngIf="poll.multiple_choice" class="badge badge-neutral">Mehrfachauswahl</span>
+              <span *ngIf="poll.closed" class="badge badge-warning">Beendet</span>
+            </div>
+            <p class="text-xs text-muted mt-0.5 tabular-nums">{{ totalPollVotes(poll) }} Stimmen abgegeben</p>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onTogglePollClosed(poll)" class="btn btn-outline btn-sm">
+              {{ poll.closed ? 'Wieder öffnen' : 'Beenden' }}
+            </button>
+            <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onDeletePoll(poll.id)" class="btn btn-ghost btn-sm text-danger">
+              Löschen
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            *ngFor="let opt of poll.options"
+            type="button"
+            [disabled]="poll.closed"
+            (click)="onVotePoll(poll, opt.id)"
+            class="w-full text-left relative overflow-hidden rounded-input border px-3 py-2.5 transition-colors disabled:opacity-80 disabled:cursor-default"
+            [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary' : 'border-border hover:border-brand-primary/50'">
+            <!-- Progress Fill -->
+            <div
+              class="absolute inset-y-0 left-0 bg-brand-primary/15 transition-all duration-300 pointer-events-none"
+              [style.width.%]="optionPercent(poll, opt.id)">
+            </div>
+
+            <div class="relative flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0"
+                      [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary bg-brand-primary text-on-primary' : 'border-border bg-surface'">
+                  <svg *ngIf="hasVotedOption(poll, opt.id)" class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                  </svg>
+                </span>
+                <span class="text-sm font-medium text-main truncate">{{ opt.label }}</span>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="flex -space-x-1">
+                  <app-avatar
+                    *ngFor="let voter of optionVoters(poll, opt.id).slice(0, 5)"
+                    [name]="voter.username"
+                    [color]="voter.avatar_color"
+                    [imageUrl]="voter.avatar_url || ''"
+                    size="xs">
+                  </app-avatar>
+                </div>
+                <span class="text-xs font-medium text-muted tabular-nums min-w-[44px] text-right">
+                  {{ optionVoters(poll, opt.id).length }} ({{ optionPercent(poll, opt.id) }}%)
+                </span>
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
     </div>
   </ng-container>

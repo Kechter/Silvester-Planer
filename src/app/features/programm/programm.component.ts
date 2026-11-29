@@ -12,6 +12,7 @@ import {
   GAME_TYPE_LABELS,
   GameType,
   Meal,
+  Poll,
   Profile,
   Trip,
   VoteValue
@@ -20,22 +21,24 @@ import { AuthService } from 'src/app/core/services/auth.service';
 import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
 import { formatDayShort, getTripDays } from 'src/app/core/utils/date.utils';
+import { AvatarComponent } from 'src/app/shared/ui/avatar.component';
 import { CommentsPanelComponent } from 'src/app/shared/ui/comments-panel.component';
 import { EmptyStateComponent } from 'src/app/shared/ui/empty-state.component';
 
 @Component({
   selector: 'app-programm',
   standalone: true,
-  imports: [CommonModule, FormsModule, CommentsPanelComponent, EmptyStateComponent],
+  imports: [CommonModule, FormsModule, AvatarComponent, CommentsPanelComponent, EmptyStateComponent],
   templateUrl: './programm.component.html'
 })
 export class ProgrammComponent implements OnInit, OnDestroy {
-  activeTab: 'meals' | 'activities' | 'games' = 'meals';
+  activeTab: 'meals' | 'activities' | 'polls' | 'games' = 'meals';
 
   trip: Trip | null = null;
   days: string[] = [];
   meals: Meal[] = [];
   activities: Activity[] = [];
+  polls: Poll[] = [];
   bringItems: BringItem[] = [];
   members: Profile[] = [];
   currentUser: Profile | null = null;
@@ -50,6 +53,11 @@ export class ProgrammComponent implements OnInit, OnDestroy {
   newActivityTitle = '';
   newActivityCategory: ActivityCategory = 'daytrip';
   newActivityNotes = '';
+
+  // Polls
+  newPollQuestion = '';
+  newPollOptions: string[] = ['', ''];
+  newPollMultiple = false;
 
   // Games (backed by bring_items where category === 'games')
   newGameTitle = '';
@@ -76,14 +84,16 @@ export class ProgrammComponent implements OnInit, OnDestroy {
       this.tripService.activeTrip$,
       this.plannerData.meals$,
       this.plannerData.activities$,
+      this.plannerData.polls$,
       this.plannerData.bringItems$,
       this.tripService.members$,
       this.authService.currentUser$
-    ]).subscribe(([trip, meals, activities, bringItems, members, user]) => {
+    ]).subscribe(([trip, meals, activities, polls, bringItems, members, user]) => {
       this.trip = trip;
       this.days = trip ? getTripDays(trip.start_date, trip.end_date) : [];
       this.meals = meals;
       this.activities = activities;
+      this.polls = polls;
       this.bringItems = bringItems;
       this.members = members;
       this.currentUser = user;
@@ -199,6 +209,83 @@ export class ProgrammComponent implements OnInit, OnDestroy {
 
   async onDeleteActivity(activityId: string): Promise<void> {
     await this.plannerData.deleteActivity(activityId);
+  }
+
+  // Polls actions
+  trackOptionIndex(idx: number): number {
+    return idx;
+  }
+
+  addPollOptionField(): void {
+    if (this.newPollOptions.length < 8) {
+      this.newPollOptions.push('');
+    }
+  }
+
+  removePollOptionField(idx: number): void {
+    if (this.newPollOptions.length > 2) {
+      this.newPollOptions.splice(idx, 1);
+    }
+  }
+
+  get canCreatePoll(): boolean {
+    return (
+      this.newPollQuestion.trim().length > 0 &&
+      this.newPollOptions.filter((o) => o.trim().length > 0).length >= 2
+    );
+  }
+
+  async onAddPoll(): Promise<void> {
+    if (!this.canCreatePoll) return;
+    await this.plannerData.addPoll({
+      question: this.newPollQuestion,
+      options: this.newPollOptions,
+      multiple_choice: this.newPollMultiple
+    });
+    this.newPollQuestion = '';
+    this.newPollOptions = ['', ''];
+    this.newPollMultiple = false;
+  }
+
+  async onVotePoll(poll: Poll, optionId: string): Promise<void> {
+    await this.plannerData.votePoll(poll, optionId);
+  }
+
+  hasVotedOption(poll: Poll, optionId: string): boolean {
+    if (!this.currentUser) return false;
+    const picks = poll.votes?.[this.currentUser.id] || [];
+    return Array.isArray(picks) && picks.includes(optionId);
+  }
+
+  optionVoters(poll: Poll, optionId: string): Profile[] {
+    const ids = Object.entries(poll.votes || {})
+      .filter(([, picks]) => Array.isArray(picks) && picks.includes(optionId))
+      .map(([uid]) => uid);
+    return ids
+      .map((uid) => this.members.find((m) => m.id === uid))
+      .filter((p): p is Profile => Boolean(p));
+  }
+
+  totalPollVotes(poll: Poll): number {
+    return Object.values(poll.votes || {}).reduce(
+      (sum, picks) => sum + (Array.isArray(picks) ? picks.length : 0),
+      0
+    );
+  }
+
+  optionPercent(poll: Poll, optionId: string): number {
+    const total = this.totalPollVotes(poll);
+    if (total === 0) return 0;
+    const count = this.optionVoters(poll, optionId).length;
+    return Math.round((count / total) * 100);
+  }
+
+  async onTogglePollClosed(poll: Poll): Promise<void> {
+    await this.plannerData.togglePollClosed(poll);
+  }
+
+  async onDeletePoll(pollId: string): Promise<void> {
+    await this.plannerData.deletePoll(pollId);
   }
 
   // Games actions (synced with bring_items)

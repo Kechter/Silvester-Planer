@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { AuthSession } from '@supabase/supabase-js';
 import { BehaviorSubject } from 'rxjs';
 import { Profile } from '../models/planner.models';
+import { compressImage } from '../utils/image.utils';
 import { SupabaseClientService } from './supabase-client.service';
 
 @Injectable({
@@ -128,7 +129,7 @@ export class AuthService {
     return profile;
   }
 
-  async updateOwnProfile(updates: { username?: string; avatar_color?: string }): Promise<{ error: any }> {
+  async updateOwnProfile(updates: { username?: string; avatar_color?: string; avatar_url?: string }): Promise<{ error: any }> {
     const current = this.currentUser$.value;
     if (!current) {
       return { error: new Error('Nicht angemeldet.') };
@@ -163,6 +164,43 @@ export class AuthService {
       this.currentUser$.next(data as Profile);
     }
     return { error };
+  }
+
+  async uploadAvatar(file: File): Promise<{ error: any }> {
+    const current = this.currentUser$.value;
+    if (!current) {
+      return { error: new Error('Nicht angemeldet.') };
+    }
+
+    try {
+      const { blob, dataUrl } = await compressImage(file, { maxSize: 256, squareCrop: true, quality: 0.85 });
+
+      if (this.supabaseClient.isDemoMode) {
+        return await this.updateOwnProfile({ avatar_url: dataUrl });
+      }
+
+      const path = `avatars/${current.id}/avatar.jpg`;
+      const { error: uploadErr } = await this.supabaseClient.client!.storage
+        .from('trip-media')
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+
+      if (uploadErr) {
+        return { error: uploadErr };
+      }
+
+      const { data: pub } = this.supabaseClient.client!.storage
+        .from('trip-media')
+        .getPublicUrl(path);
+
+      const urlWithBust = `${pub.publicUrl}?t=${Date.now()}`;
+      return await this.updateOwnProfile({ avatar_url: urlWithBust });
+    } catch (err) {
+      return { error: err };
+    }
+  }
+
+  async removeAvatar(): Promise<{ error: any }> {
+    return await this.updateOwnProfile({ avatar_url: '' });
   }
 
   async signIn(email: string, password: string): Promise<{ data: any; error: any }> {

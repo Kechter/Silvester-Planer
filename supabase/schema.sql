@@ -15,6 +15,7 @@ create table if not exists public.profiles (
   username text not null,
   role text not null default 'member' check (role in ('admin', 'member')),
   avatar_color text default '#234236',
+  avatar_url text default '',
   updated_at timestamptz default now()
 );
 
@@ -29,6 +30,8 @@ create table if not exists public.trips (
   end_date date not null,
   location text default '',
   accommodation_url text default '',
+  accommodation_info text default '',
+  cover_image_url text default '',
   pinned_notes text default '',
   invite_code text default '',
   czk_rate numeric(8,2) not null default 25.00,
@@ -773,3 +776,108 @@ begin
   end if;
 end;
 $$;
+
+
+-- -----------------------------------------------------------------------------
+-- 11. Polls, Trip Photos & Storage Bucket (trip-media)
+-- -----------------------------------------------------------------------------
+alter table public.profiles add column if not exists avatar_url text default '';
+alter table public.trips add column if not exists cover_image_url text default '';
+alter table public.trips add column if not exists accommodation_info text default '';
+
+create table if not exists public.polls (
+  id uuid primary key default gen_random_uuid(),
+  trip_id uuid not null references public.trips(id) on delete cascade,
+  question text not null,
+  options jsonb not null default '[]'::jsonb,
+  multiple_choice boolean not null default false,
+  votes jsonb not null default '{}'::jsonb,
+  closed boolean not null default false,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_polls_trip_id on public.polls(trip_id);
+grant select, insert, update, delete on public.polls to authenticated;
+alter table public.polls enable row level security;
+
+drop policy if exists "polls_select" on public.polls;
+create policy "polls_select" on public.polls for select to authenticated using (public.is_trip_member(trip_id));
+drop policy if exists "polls_insert" on public.polls;
+create policy "polls_insert" on public.polls for insert to authenticated with check (public.is_trip_member(trip_id));
+drop policy if exists "polls_update" on public.polls;
+create policy "polls_update" on public.polls for update to authenticated using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
+drop policy if exists "polls_delete" on public.polls;
+create policy "polls_delete" on public.polls for delete to authenticated using (public.is_trip_member(trip_id) and (created_by = (select auth.uid()) or created_by is null or public.is_trip_admin(trip_id)));
+
+create or replace function public.vote_poll(p_poll_id uuid, p_option_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_poll public.polls%rowtype;
+  v_curr jsonb;
+  v_next jsonb;
+  v_votes jsonb;
+begin
+  v_uid := (select auth.uid());
+  if v_uid is null then raise exception 'Nicht authentifiziert.'; end if;
+  select * into v_poll from public.polls where id = p_poll_id;
+  if not found or not public.is_trip_member(v_poll.trip_id) then raise exception 'Umfrage nicht gefunden.'; end if;
+  if v_poll.closed then raise exception 'Diese Umfrage ist bereits geschlossen.'; end if;
+
+  v_curr := coalesce(v_poll.votes -> v_uid::text, '[]'::jsonb);
+  if jsonb_typeof(v_curr) <> 'array' then v_curr := '[]'::jsonb; end if;
+
+  if v_poll.multiple_choice then
+    if exists (select 1 from jsonb_array_elements_text(v_curr) as elem where elem = p_option_id) then
+      select coalesce(jsonb_agg(elem), '[]'::jsonb) into v_next from jsonb_array_elements_text(v_curr) as elem where elem <> p_option_id;
+    else
+      v_next := v_curr || jsonb_build_array(p_option_id);
+    end if;
+  else
+    if exists (select 1 from jsonb_array_elements_text(v_curr) as elem where elem = p_option_id) then
+      v_next := '[]'::jsonb;
+    else
+      v_next := jsonb_build_array(p_option_id);
+    end if;
+  end if;
+
+  update public.polls set votes = jsonb_set(coalesce(votes, '{}'::jsonb), array[v_uid::text], v_next, true)
+  where id = p_poll_id returning votes into v_votes;
+  return v_votes;
+end;
+$$;
+
+revoke all on function public.vote_poll(uuid, text) from public, anon;
+grant execute on function public.vote_poll(uuid, text) to authenticated;
+
+create table if not exists public.trip_photos (
+  id uuid primary key default gen_random_uuid(),
+  trip_id uuid not null references public.trips(id) on delete cascade,
+  image_url text not null,
+  storage_path text default '',
+  caption text default '',
+  category text not null default 'trip' check (category in ('cabin', 'trip')),
+  uploaded_by uuid references public.profiles(id) on delete set null,
+  uploaded_by_name text default '',
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_trip_photos_trip_id on public.trip_photos(trip_id);
+grant select, insert, update, delete on public.trip_photos to authenticated;
+alter table public.trip_photos enable row level security;
+
+drop policy if exists "trip_photos_select" on public.trip_photos;
+create policy "trip_photos_select" on public.trip_photos for select to authenticated using (public.is_trip_member(trip_id));
+drop policy if exists "trip_photos_insert" on public.trip_photos;
+create policy "trip_photos_insert" on public.trip_photos for insert to authenticated with check (public.is_trip_member(trip_id));
+drop policy if exists "trip_photos_delete" on public.trip_photos;
+create policy "trip_photos_delete" on public.trip_photos for delete to authenticated using (public.is_trip_member(trip_id) and (uploaded_by = (select auth.uid()) or uploaded_by is null or public.is_trip_admin(trip_id)));
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('trip-media', 'trip-media', true, 5242880, array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set public = true, file_size_limit = 5242880;

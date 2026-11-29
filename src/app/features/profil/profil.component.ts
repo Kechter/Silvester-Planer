@@ -26,7 +26,9 @@ export class ProfilComponent implements OnInit, OnDestroy {
   usernameDraft = '';
   colorDraft = '#234236';
   profileSaving = false;
+  avatarUploading = false;
   profileMsg = '';
+  profileError = '';
 
   // Change password
   newPassword = '';
@@ -46,10 +48,12 @@ export class ProfilComponent implements OnInit, OnDestroy {
   tripEnd = '';
   tripLocation = '';
   tripAccommodationUrl = '';
+  tripAccommodationInfo = '';
   tripPinnedNotes = '';
   tripInviteCode = '';
   tripCzkRate = 25;
   tripSaving = false;
+  coverUploading = false;
   tripMsg = '';
   linkCopied = false;
 
@@ -102,6 +106,7 @@ export class ProfilComponent implements OnInit, OnDestroy {
         this.tripEnd = trip.end_date;
         this.tripLocation = trip.location || '';
         this.tripAccommodationUrl = trip.accommodation_url || '';
+        this.tripAccommodationInfo = trip.accommodation_info || '';
         this.tripPinnedNotes = trip.pinned_notes || '';
         this.tripInviteCode = trip.invite_code || '';
         this.tripCzkRate = trip.czk_rate || 25;
@@ -129,16 +134,53 @@ export class ProfilComponent implements OnInit, OnDestroy {
     this.allProfiles = await this.adminService.getAllProfiles();
   }
 
+  async onAvatarSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.profileMsg = '';
+    this.profileError = '';
+    this.avatarUploading = true;
+    try {
+      const { error } = await this.authService.uploadAvatar(file);
+      if (error) {
+        this.profileError = error.message || 'Profilbild-Upload fehlgeschlagen.';
+      } else {
+        this.profileMsg = 'Profilbild aktualisiert.';
+      }
+    } finally {
+      this.avatarUploading = false;
+      input.value = '';
+    }
+  }
+
+  async onRemoveAvatar(): Promise<void> {
+    this.profileMsg = '';
+    this.profileError = '';
+    const { error } = await this.authService.removeAvatar();
+    if (error) {
+      this.profileError = error.message;
+    } else {
+      this.profileMsg = 'Profilbild entfernt.';
+    }
+  }
+
   async onSaveProfile(): Promise<void> {
     if (!this.usernameDraft.trim()) return;
     this.profileSaving = true;
     this.profileMsg = '';
+    this.profileError = '';
     try {
       const { error } = await this.authService.updateOwnProfile({
         username: this.usernameDraft.trim(),
         avatar_color: this.colorDraft
       });
-      this.profileMsg = error ? error.message : 'Profil gespeichert.';
+      if (error) {
+        this.profileError = error.message;
+      } else {
+        this.profileMsg = 'Profil gespeichert.';
+      }
     } finally {
       this.profileSaving = false;
     }
@@ -191,6 +233,22 @@ export class ProfilComponent implements OnInit, OnDestroy {
     }
   }
 
+  async onCoverSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.tripMsg = '';
+    this.coverUploading = true;
+    try {
+      const { error } = await this.tripService.uploadTripCover(file);
+      this.tripMsg = error ? error.message : 'Titelbild gespeichert.';
+    } finally {
+      this.coverUploading = false;
+      input.value = '';
+    }
+  }
+
   async onSaveTripSettings(): Promise<void> {
     if (!this.tripTitle.trim()) return;
     this.tripSaving = true;
@@ -203,6 +261,7 @@ export class ProfilComponent implements OnInit, OnDestroy {
         end_date: this.tripEnd,
         location: this.tripLocation.trim(),
         accommodation_url: this.tripAccommodationUrl.trim(),
+        accommodation_info: this.tripAccommodationInfo.trim(),
         pinned_notes: this.tripPinnedNotes.trim(),
         invite_code: this.tripInviteCode.trim(),
         czk_rate: Number(this.tripCzkRate) || 25
