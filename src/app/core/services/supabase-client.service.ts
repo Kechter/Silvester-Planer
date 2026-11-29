@@ -683,11 +683,11 @@ export class SupabaseClientService {
 
     const tripPhotos: TripPhoto[] = [
       { id: 'ph-cover', trip_id: tripId, image_url: 'assets/cabin/cover.jpg', caption: 'Chalupa Sudkáč – Außenansicht', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
-      { id: 'ph-1', trip_id: tripId, image_url: 'assets/cabin/cabin-1.jpg', caption: 'Chalupa Sudkáč – Ansicht 1', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
-      { id: 'ph-2', trip_id: tripId, image_url: 'assets/cabin/cabin-2.jpg', caption: 'Chalupa Sudkáč – Ansicht 2', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
-      { id: 'ph-3', trip_id: tripId, image_url: 'assets/cabin/cabin-3.jpg', caption: 'Chalupa Sudkáč – Ansicht 3', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
-      { id: 'ph-4', trip_id: tripId, image_url: 'assets/cabin/cabin-4.jpg', caption: 'Chalupa Sudkáč – Ansicht 4', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
-      { id: 'ph-5', trip_id: tripId, image_url: 'assets/cabin/cabin-5.jpg', caption: 'Chalupa Sudkáč – Ansicht 5', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now }
+      { id: 'ph-1', trip_id: tripId, image_url: 'assets/cabin/cabin-1.jpg', caption: 'Wohnzimmer', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-2', trip_id: tripId, image_url: 'assets/cabin/cabin-2.jpg', caption: 'Küche & Esstisch', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-3', trip_id: tripId, image_url: 'assets/cabin/cabin-3.jpg', caption: 'Kachelofen', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-4', trip_id: tripId, image_url: 'assets/cabin/cabin-4.jpg', caption: 'Schlafzimmer', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now },
+      { id: 'ph-5', trip_id: tripId, image_url: 'assets/cabin/cabin-5.jpg', caption: 'Außenansicht abends', category: 'cabin', uploaded_by: null, uploaded_by_name: 'Unterkunft', created_at: now }
     ];
 
     const state: DemoStorageState = {
