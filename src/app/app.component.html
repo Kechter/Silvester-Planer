@@ -19,6 +19,14 @@
   </button>
 </div>
 
+<!-- Offline Banner -->
+<div *ngIf="!isOnline"
+     class="bg-warning/15 border-b border-warning/30 text-main text-xs py-1.5 px-4 text-center flex items-center justify-center gap-2"
+     role="status">
+  <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+  <span>Du bist aktuell offline – Änderungen können erst wieder mit Verbindung gespeichert werden.</span>
+</div>
+
 <!-- Subtle Demo Mode Banner -->
 <div *ngIf="currentUser && supabaseClient.isDemoMode && !isLoginPage"
      class="bg-surface-alt border-b border-border text-muted text-xs py-1.5 px-4 text-center flex items-center justify-center gap-2">
@@ -54,7 +62,7 @@
           type="button"
           (click)="themeService.toggle()"
           [title]="(themeService.theme$ | async) === 'dark' ? 'Heller Modus' : 'Dunkler Modus'"
-          class="btn btn-ghost btn-sm !px-2 text-muted hover:text-main">
+          class="btn btn-ghost btn-sm !px-2 min-w-[36px] min-h-[36px] text-muted hover:text-main">
           <svg *ngIf="(themeService.theme$ | async) !== 'dark'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
           </svg>
@@ -80,7 +88,7 @@
           type="button"
           (click)="onSignOut()"
           title="Abmelden"
-          class="btn btn-ghost btn-sm !px-2 text-muted hover:text-danger">
+          class="btn btn-ghost btn-sm !px-2 min-w-[36px] min-h-[36px] text-muted hover:text-danger">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
           </svg>
@@ -90,7 +98,15 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-24 md:pb-10 w-full flex-1">
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 w-full flex-1">
+    <div *ngIf="dataError" role="alert" class="alert-error mb-4 flex items-center justify-between gap-3">
+      <span>{{ dataError }}</span>
+      <button type="button" (click)="dismissDataError()" aria-label="Fehlermeldung schließen" class="p-1 rounded hover:bg-danger/15 shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
     <router-outlet></router-outlet>
   </main>
 
@@ -100,35 +116,35 @@
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" />
       </svg>
-      <span>Plan</span>
+      <span class="truncate max-w-full">Plan</span>
     </a>
 
     <a routerLink="/mitbringen" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M6 7h12M6 12h2m-2 5h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z" />
       </svg>
-      <span>Mitbringen</span>
+      <span class="truncate max-w-full">Mitbringen</span>
     </a>
 
     <a routerLink="/programm" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
       </svg>
-      <span>Programm</span>
+      <span class="truncate max-w-full">Programm</span>
     </a>
 
     <a routerLink="/orga" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
       </svg>
-      <span>Orga</span>
+      <span class="truncate max-w-full">Orga</span>
     </a>
 
     <a routerLink="/kosten" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
       </svg>
-      <span>Kosten</span>
+      <span class="truncate max-w-full">Kosten</span>
     </a>
   </nav>
 </div>

@@ -5,7 +5,7 @@
       <p class="page-subtitle">Fahrgemeinschaften, offene Fragen und gemeinsame Fotos</p>
     </div>
 
-    <div class="seg-control self-start sm:self-auto">
+    <div class="seg-control w-full sm:w-auto grid grid-cols-3 sm:inline-flex">
       <button type="button" (click)="activeTab = 'cars'" [class.seg-tab-active]="activeTab === 'cars'" class="seg-tab">
         Autos ({{ cars.length }})
       </button>
@@ -22,71 +22,115 @@
   <ng-container *ngIf="activeTab === 'cars'">
     <div *ngIf="carError" class="alert-error">{{ carError }}</div>
 
-    <form (ngSubmit)="onAddCar()" class="card grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-      <input type="text" [(ngModel)]="newDriverLabel" name="newDriverLabel" placeholder="Fahrer (z. B. Oli)" class="input-field sm:col-span-3" />
-      <input type="number" [(ngModel)]="newSeatsTotal" name="newSeatsTotal" min="2" max="9" placeholder="Plätze" class="input-field sm:col-span-2 tabular-nums" />
-      <input type="text" [(ngModel)]="newDepartureInfo" name="newDepartureInfo" placeholder="Abfahrt (z. B. 30.12. 09:00)" class="input-field sm:col-span-3" />
-      <input type="text" [(ngModel)]="newTrunkNotes" name="newTrunkNotes" placeholder="Kofferraum / Notiz" class="input-field sm:col-span-2" />
-      <button type="submit" [disabled]="!newDriverLabel.trim()" class="btn btn-primary sm:col-span-2">Auto anlegen</button>
+    <form (ngSubmit)="onAddCar()" class="card grid grid-cols-3 sm:grid-cols-12 gap-2.5">
+      <input type="text" [(ngModel)]="newDriverLabel" name="newDriverLabel" placeholder="Fahrer (z. B. Oli)" class="input-field col-span-2 sm:col-span-3" />
+      <input type="number" inputmode="numeric" [(ngModel)]="newSeatsTotal" name="newSeatsTotal" min="2" max="9" placeholder="Plätze" class="input-field col-span-1 sm:col-span-2 tabular-nums" />
+      <input type="text" [(ngModel)]="newDepartureInfo" name="newDepartureInfo" placeholder="Abfahrt (z. B. 30.12. 09:00)" class="input-field col-span-3 sm:col-span-3" />
+      <input type="text" [(ngModel)]="newTrunkNotes" name="newTrunkNotes" placeholder="Kofferraum / Notiz" class="input-field col-span-3 sm:col-span-2" />
+      <button type="submit" [disabled]="!newDriverLabel.trim()" class="btn btn-primary col-span-3 sm:col-span-2">Auto anlegen</button>
     </form>
 
     <app-empty-state *ngIf="cars.length === 0" title="Noch keine Autos eingetragen"></app-empty-state>
 
     <div class="grid sm:grid-cols-2 gap-3">
       <div *ngFor="let car of cars" class="card space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <app-avatar
-              [name]="car.driver_label"
-              [color]="profileById(car.driver_id)?.avatar_color || '#234236'"
-              [imageUrl]="profileById(car.driver_id)?.avatar_url || ''"
-              size="sm">
-            </app-avatar>
-            <div>
-              <h2 class="text-base font-semibold text-main">Auto {{ car.driver_label }}</h2>
-              <p class="text-xs text-muted">{{ car.departure_info || 'Abfahrtszeit noch offen' }}</p>
+        <ng-container *ngIf="editingCarId !== car.id">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <app-avatar
+                [name]="car.driver_label"
+                [color]="profileById(car.driver_id)?.avatar_color || '#234236'"
+                [imageUrl]="profileById(car.driver_id)?.avatar_url || ''"
+                size="sm">
+              </app-avatar>
+              <div class="min-w-0">
+                <h2 class="text-base font-semibold text-main truncate">Auto {{ car.driver_label }}</h2>
+                <p class="text-xs text-muted truncate">{{ car.departure_info || 'Abfahrtszeit noch offen' }}</p>
+              </div>
+            </div>
+            <span class="badge badge-neutral tabular-nums shrink-0">
+              {{ occupiedSeats(car) }} / {{ car.seats_total }} Plätze
+            </span>
+          </div>
+
+          <p *ngIf="car.trunk_notes" class="text-xs text-muted">
+            Gepäck: {{ car.trunk_notes }}
+          </p>
+
+          <div class="text-xs space-y-1.5">
+            <div class="text-muted">Mitfahrer:</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="badge badge-primary">{{ car.driver_label }} (Fährt)</span>
+              <span *ngFor="let p of passengerEntries(car)" class="badge badge-neutral inline-flex items-center gap-1">
+                <app-avatar
+                  *ngIf="p.profile"
+                  [name]="p.profile.username"
+                  [color]="p.profile.avatar_color"
+                  [imageUrl]="p.profile.avatar_url || ''"
+                  size="xs">
+                </app-avatar>
+                <span>{{ p.name }}</span>
+              </span>
+              <span *ngIf="passengerEntries(car).length === 0" class="text-muted">Noch niemand eingetragen</span>
             </div>
           </div>
-          <span class="badge badge-neutral tabular-nums">
-            {{ occupiedSeats(car) }} / {{ car.seats_total }} Plätze
-          </span>
-        </div>
 
-        <p *ngIf="car.trunk_notes" class="text-xs text-muted">
-          Gepäck: {{ car.trunk_notes }}
-        </p>
+          <div class="pt-2 border-t border-border flex items-center justify-between gap-2">
+            <button
+              type="button"
+              (click)="onToggleSeat(car)"
+              class="btn btn-sm"
+              [ngClass]="isPassenger(car) ? 'btn-primary' : 'btn-outline'">
+              {{ isPassenger(car) ? 'Platz freigeben' : 'Mitfahren' }}
+            </button>
 
-        <div class="text-xs space-y-1.5">
-          <div class="text-muted">Mitfahrer:</div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="badge badge-primary">{{ car.driver_label }} (Fährt)</span>
-            <span *ngFor="let p of passengerEntries(car)" class="badge badge-neutral inline-flex items-center gap-1">
-              <app-avatar
-                *ngIf="p.profile"
-                [name]="p.profile.username"
-                [color]="p.profile.avatar_color"
-                [imageUrl]="p.profile.avatar_url || ''"
-                size="xs">
-              </app-avatar>
-              <span>{{ p.name }}</span>
-            </span>
-            <span *ngIf="passengerEntries(car).length === 0" class="text-muted">Noch niemand eingetragen</span>
+            <div class="flex items-center gap-1">
+              <button type="button" (click)="startEditCar(car)" class="btn btn-ghost btn-sm !px-2 text-xs">
+                Bearbeiten
+              </button>
+              <button *ngIf="canDelete(car.created_by)" type="button" (click)="onDeleteCar(car)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+                Löschen
+              </button>
+            </div>
           </div>
-        </div>
+        </ng-container>
 
-        <div class="pt-2 border-t border-border flex items-center justify-between gap-2">
-          <button
-            type="button"
-            (click)="onToggleSeat(car)"
-            class="btn btn-sm"
-            [ngClass]="isPassenger(car) ? 'btn-primary' : 'btn-outline'">
-            {{ isPassenger(car) ? 'Platz freigeben' : 'Mitfahren' }}
-          </button>
-
-          <button *ngIf="canDelete(car.created_by)" type="button" (click)="onDeleteCar(car.id)" class="btn btn-ghost btn-sm text-danger">
-            Löschen
-          </button>
-        </div>
+        <form *ngIf="editingCarId === car.id" (ngSubmit)="saveEditCar(car)" class="space-y-2.5">
+          <div class="text-xs font-semibold text-main">Auto bearbeiten</div>
+          <div class="grid grid-cols-3 gap-2">
+            <input
+              type="text"
+              [(ngModel)]="editCarDriverLabel"
+              [name]="'editCarDriver-' + car.id"
+              placeholder="Fahrer"
+              class="input-field col-span-2" />
+            <input
+              type="number"
+              inputmode="numeric"
+              [(ngModel)]="editCarSeatsTotal"
+              [name]="'editCarSeats-' + car.id"
+              [min]="minSeatsForCar(car)"
+              max="12"
+              placeholder="Plätze"
+              class="input-field col-span-1 tabular-nums" />
+          </div>
+          <input
+            type="text"
+            [(ngModel)]="editCarDepartureInfo"
+            [name]="'editCarDeparture-' + car.id"
+            placeholder="Abfahrt (z. B. 30.12. 09:00)"
+            class="input-field" />
+          <input
+            type="text"
+            [(ngModel)]="editCarTrunkNotes"
+            [name]="'editCarTrunk-' + car.id"
+            placeholder="Kofferraum / Notiz (optional)"
+            class="input-field" />
+          <div class="flex items-center gap-2">
+            <button type="submit" [disabled]="!editCarDriverLabel.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditCar()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
       </div>
     </div>
   </ng-container>
@@ -99,7 +143,7 @@
       <button type="submit" [disabled]="!newQuestionTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
     </form>
 
-    <div class="seg-control">
+    <div class="seg-control w-full sm:w-auto grid grid-cols-3 sm:inline-flex">
       <button type="button" (click)="questionFilter = 'all'" [class.seg-tab-active]="questionFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
       <button type="button" (click)="questionFilter = 'open'" [class.seg-tab-active]="questionFilter === 'open'" class="seg-tab !py-1 !text-xs">Offen</button>
       <button type="button" (click)="questionFilter = 'resolved'" [class.seg-tab-active]="questionFilter === 'resolved'" class="seg-tab !py-1 !text-xs">Geklärt</button>
@@ -109,48 +153,80 @@
 
     <div class="space-y-3">
       <div *ngFor="let q of filteredQuestions" class="card space-y-2.5">
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-semibold text-main">{{ q.title }}</h2>
-              <span class="badge" [ngClass]="q.status === 'resolved' ? 'badge-success' : 'badge-warning'">
-                {{ q.status === 'resolved' ? 'Geklärt' : 'Offen' }}
-              </span>
+        <ng-container *ngIf="editingQuestionId !== q.id">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-main">{{ q.title }}</h2>
+                <span class="badge" [ngClass]="q.status === 'resolved' ? 'badge-success' : 'badge-warning'">
+                  {{ q.status === 'resolved' ? 'Geklärt' : 'Offen' }}
+                </span>
+              </div>
+              <p *ngIf="q.details" class="text-xs text-muted mt-0.5">{{ q.details }}</p>
             </div>
-            <p *ngIf="q.details" class="text-xs text-muted mt-0.5">{{ q.details }}</p>
+
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <select
+                [ngModel]="q.assigned_to || (q.assigned_label ? '__label__' : '')"
+                (ngModelChange)="onAssignQuestion(q, $event)"
+                aria-label="Zuständig"
+                class="select-field !w-auto max-w-[155px] sm:max-w-none !min-h-[30px] !py-0.5 !px-2 sm:!text-xs">
+                <option value="">Wer klärt’s? (Offen)</option>
+                <option *ngIf="!q.assigned_to && q.assigned_label" value="__label__" disabled>{{ q.assigned_label }} (Name)</option>
+                <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
+              </select>
+
+              <button type="button" (click)="onToggleQuestionStatus(q)" class="btn btn-outline btn-sm">
+                {{ q.status === 'open' ? 'Als geklärt markieren' : 'Wieder öffnen' }}
+              </button>
+
+              <button type="button" (click)="startEditQuestion(q)" class="btn btn-ghost btn-sm !px-2 text-xs">
+                Bearbeiten
+              </button>
+
+              <button *ngIf="canDelete(q.created_by)" type="button" (click)="onDeleteQuestion(q)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+                Löschen
+              </button>
+            </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
-            <select
-              [ngModel]="q.assigned_to || ''"
-              (ngModelChange)="onAssignQuestion(q, $event)"
-              aria-label="Zuständig"
-              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
-              <option value="">{{ q.assigned_label ? q.assigned_label : 'Wer klärt’s?' }}</option>
-              <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
-            </select>
-
-            <button type="button" (click)="onToggleQuestionStatus(q)" class="btn btn-outline btn-sm">
-              {{ q.status === 'open' ? 'Als geklärt markieren' : 'Wieder öffnen' }}
-            </button>
-
-            <button *ngIf="canDelete(q.created_by)" type="button" (click)="onDeleteQuestion(q.id)" class="btn btn-ghost btn-sm text-danger">
-              Löschen
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+            <input
+              type="text"
+              [(ngModel)]="answerDrafts[q.id]"
+              [name]="'ans-' + q.id"
+              placeholder="Antwort / Ergebnis festhalten..."
+              class="input-field !min-h-[34px] !py-1 sm:!text-xs flex-1" />
+            <button type="button" (click)="onSaveAnswer(q)" class="btn btn-outline btn-sm shrink-0">
+              Antwort speichern
             </button>
           </div>
-        </div>
+        </ng-container>
 
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+        <form *ngIf="editingQuestionId === q.id" (ngSubmit)="saveEditQuestion(q)" class="space-y-2.5">
           <input
             type="text"
-            [(ngModel)]="answerDrafts[q.id]"
-            [name]="'ans-' + q.id"
-            placeholder="Antwort / Ergebnis festhalten..."
-            class="input-field !min-h-[34px] !py-1 !text-xs flex-1" />
-          <button type="button" (click)="onSaveAnswer(q)" class="btn btn-outline btn-sm shrink-0">
-            Antwort speichern
-          </button>
-        </div>
+            [(ngModel)]="editQuestionTitle"
+            [name]="'editQTitle-' + q.id"
+            placeholder="Frage / Thema"
+            class="input-field" />
+          <input
+            type="text"
+            [(ngModel)]="editQuestionDetails"
+            [name]="'editQDetails-' + q.id"
+            placeholder="Details (optional)"
+            class="input-field" />
+          <input
+            type="text"
+            [(ngModel)]="editQuestionAnswer"
+            [name]="'editQAnswer-' + q.id"
+            placeholder="Antwort / Ergebnis (optional)"
+            class="input-field" />
+          <div class="flex items-center gap-2">
+            <button type="submit" [disabled]="!editQuestionTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditQuestion()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
 
         <app-comments-panel entityType="question" [entityId]="q.id"></app-comments-panel>
       </div>
@@ -183,7 +259,7 @@
       </label>
     </div>
 
-    <div class="seg-control">
+    <div class="seg-control w-full sm:w-auto grid grid-cols-3 sm:inline-flex">
       <button type="button" (click)="photoFilter = 'all'" [class.seg-tab-active]="photoFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
       <button type="button" (click)="photoFilter = 'cabin'" [class.seg-tab-active]="photoFilter === 'cabin'" class="seg-tab !py-1 !text-xs">Unterkunft</button>
       <button type="button" (click)="photoFilter = 'trip'" [class.seg-tab-active]="photoFilter === 'trip'" class="seg-tab !py-1 !text-xs">Urlaub</button>
@@ -193,12 +269,13 @@
 
     <div *ngIf="filteredPhotos.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
       <div *ngFor="let photo of filteredPhotos"
-           (click)="lightboxPhoto = photo"
+           (click)="openLightbox(photo)"
            class="card-flat overflow-hidden cursor-pointer group">
         <div class="aspect-[4/3] bg-surface-alt overflow-hidden">
           <img
             [src]="photo.image_url"
             [alt]="photo.caption || 'Foto'"
+            loading="lazy"
             class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200" />
         </div>
         <div class="px-2.5 py-2 flex items-center justify-between gap-2 text-xs">
@@ -210,26 +287,74 @@
 
     <!-- Lightbox Modal -->
     <div *ngIf="lightboxPhoto"
-         (click)="lightboxPhoto = null"
-         class="fixed inset-0 z-50 bg-black/75 p-4 flex items-center justify-center">
-      <div (click)="$event.stopPropagation()" class="card-flat max-w-3xl w-full overflow-hidden">
-        <div class="bg-black flex items-center justify-center max-h-[75vh]">
-          <img [src]="lightboxPhoto.image_url" [alt]="lightboxPhoto.caption" class="max-h-[75vh] w-auto object-contain" />
+         (click)="closeLightbox()"
+         class="fixed inset-0 z-50 bg-black/75 p-3 sm:p-4 flex items-center justify-center">
+      <div (click)="$event.stopPropagation()" class="card-flat max-w-3xl w-full max-h-[92dvh] overflow-y-auto">
+        <div class="relative bg-black flex items-center justify-center max-h-[58dvh] sm:max-h-[70dvh]">
+          <img [src]="lightboxPhoto.image_url" [alt]="lightboxPhoto.caption" class="max-h-[58dvh] sm:max-h-[70dvh] w-auto object-contain" />
+          <button
+            *ngIf="lightboxList.length > 1"
+            type="button"
+            (click)="prevLightboxPhoto()"
+            aria-label="Vorheriges Foto"
+            class="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <button
+            *ngIf="lightboxList.length > 1"
+            type="button"
+            (click)="nextLightboxPhoto()"
+            aria-label="Nächstes Foto"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
         </div>
-        <div class="p-3.5 flex items-center justify-between gap-3">
+        <div *ngIf="editingPhotoId !== lightboxPhoto.id" class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-sm font-medium text-main truncate">{{ lightboxPhoto.caption || 'Foto' }}</div>
-            <div class="text-xs text-muted">{{ lightboxPhoto.uploaded_by_name }}</div>
+            <div class="text-sm font-medium text-main break-words">{{ lightboxPhoto.caption || 'Foto' }}</div>
+            <div class="text-xs text-muted">
+              {{ lightboxPhoto.uploaded_by_name }} · {{ lightboxPhoto.category === 'cabin' ? 'Unterkunft' : 'Urlaub / Gruppe' }}
+              <span *ngIf="lightboxList.length > 1 && lightboxIndex >= 0" class="tabular-nums"> · {{ lightboxIndex + 1 }} / {{ lightboxList.length }}</span>
+            </div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" (click)="startEditPhoto(lightboxPhoto)" class="btn btn-outline btn-sm">
+              Bearbeiten
+            </button>
             <button *ngIf="canDelete(lightboxPhoto.uploaded_by)" type="button" (click)="onDeletePhoto(lightboxPhoto)" class="btn btn-danger btn-sm">
               Löschen
             </button>
-            <button type="button" (click)="lightboxPhoto = null" class="btn btn-outline btn-sm">
+            <button type="button" (click)="closeLightbox()" class="btn btn-outline btn-sm">
               Schließen
             </button>
           </div>
         </div>
+
+        <form *ngIf="editingPhotoId === lightboxPhoto.id" (ngSubmit)="saveEditPhoto(lightboxPhoto)" class="p-3.5 space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input
+              type="text"
+              [(ngModel)]="editPhotoCaption"
+              [name]="'editPhotoCaption-' + lightboxPhoto.id"
+              placeholder="Bildunterschrift (optional)"
+              class="input-field sm:col-span-2" />
+            <select
+              [(ngModel)]="editPhotoCategory"
+              [name]="'editPhotoCategory-' + lightboxPhoto.id"
+              class="select-field">
+              <option value="trip">Urlaub / Gruppe</option>
+              <option value="cabin">Unterkunft</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="submit" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditPhoto()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
       </div>
     </div>
   </ng-container>

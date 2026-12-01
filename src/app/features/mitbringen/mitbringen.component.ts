@@ -8,6 +8,7 @@ import {
   BringCategory,
   BringItem,
   GAME_TYPE_LABELS,
+  GameType,
   Meal,
   PersonalPackingItem,
   Profile
@@ -51,15 +52,23 @@ export class MitbringenComponent implements OnInit, OnDestroy {
   editCategory: BringCategory = 'cooking';
   editQuantity = '';
   editNotes = '';
+  editMealId = '';
+  editGameType: GameType = 'board';
+  editGamePlayers = '';
 
-  // Personal Packing Add
+  // Personal Packing Add & Edit
   newPersonalTitle = '';
   newPersonalCategory = 'Kleidung';
+  editingPersonalId: string | null = null;
+  editPersonalTitle = '';
+  editPersonalCategory = 'Allgemein';
+  personalCategories = ['Kleidung', 'Bad', 'Dokumente', 'Geld', 'Allgemein'];
 
   categoryLabels = BRING_CATEGORY_LABELS;
   statusLabels = BRING_STATUS_LABELS;
   gameTypeLabels = GAME_TYPE_LABELS;
   categories: BringCategory[] = ['cooking', 'food', 'tech', 'games', 'other'];
+  gameTypes: GameType[] = ['board', 'card', 'switch', 'other'];
 
   private sub?: Subscription;
 
@@ -161,6 +170,7 @@ export class MitbringenComponent implements OnInit, OnDestroy {
   }
 
   async onAssignMember(item: BringItem, memberId: string): Promise<void> {
+    if (memberId === '__label__') return;
     if (!memberId) {
       await this.plannerData.updateBringItem(item.id, {
         assigned_to: null,
@@ -183,6 +193,9 @@ export class MitbringenComponent implements OnInit, OnDestroy {
     this.editCategory = item.category;
     this.editQuantity = item.quantity || '';
     this.editNotes = item.notes || '';
+    this.editMealId = item.meal_id || '';
+    this.editGameType = item.game_type || 'board';
+    this.editGamePlayers = item.game_players || '';
   }
 
   cancelEdit(): void {
@@ -195,13 +208,43 @@ export class MitbringenComponent implements OnInit, OnDestroy {
       title: this.editTitle.trim(),
       category: this.editCategory,
       quantity: this.editQuantity.trim(),
-      notes: this.editNotes.trim()
+      notes: this.editNotes.trim(),
+      meal_id: this.editMealId || null,
+      game_type: this.editCategory === 'games' ? this.editGameType : null,
+      game_players: this.editCategory === 'games' ? this.editGamePlayers.trim() : ''
     });
     this.editingItemId = null;
   }
 
-  async onDeleteItem(itemId: string): Promise<void> {
-    await this.plannerData.deleteBringItem(itemId);
+  async onDeleteItem(item: BringItem): Promise<void> {
+    if (!window.confirm(`Eintrag „${item.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteBringItem(item.id);
+  }
+
+  personalCategoryOptions(current: string): string[] {
+    if (!current || this.personalCategories.includes(current)) {
+      return this.personalCategories;
+    }
+    return [...this.personalCategories, current];
+  }
+
+  startEditPersonal(item: PersonalPackingItem): void {
+    this.editingPersonalId = item.id;
+    this.editPersonalTitle = item.title;
+    this.editPersonalCategory = item.category || 'Allgemein';
+  }
+
+  cancelEditPersonal(): void {
+    this.editingPersonalId = null;
+  }
+
+  async saveEditPersonal(item: PersonalPackingItem): Promise<void> {
+    if (!this.editPersonalTitle.trim()) return;
+    await this.plannerData.updatePersonalPackingItem(item.id, {
+      title: this.editPersonalTitle.trim(),
+      category: this.editPersonalCategory.trim() || 'Allgemein'
+    });
+    this.editingPersonalId = null;
   }
 
   async onAddPersonal(): Promise<void> {
@@ -218,7 +261,8 @@ export class MitbringenComponent implements OnInit, OnDestroy {
     await this.plannerData.togglePersonalPackingItem(item);
   }
 
-  async onDeletePersonal(id: string): Promise<void> {
-    await this.plannerData.deletePersonalPackingItem(id);
+  async onDeletePersonal(item: PersonalPackingItem): Promise<void> {
+    if (!window.confirm(`Packpunkt „${item.title}“ wirklich entfernen?`)) return;
+    await this.plannerData.deletePersonalPackingItem(item.id);
   }
 }

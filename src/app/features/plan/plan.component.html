@@ -73,29 +73,29 @@
           {{ trip.accommodation_info }}
         </p>
 
-        <div *ngIf="cabinPreviewPhotos.length > 0" class="grid grid-cols-4 gap-2">
+        <div *ngIf="cabinPreviewPhotos.length > 0" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <a *ngFor="let p of cabinPreviewPhotos"
              routerLink="/orga"
              [queryParams]="{ tab: 'photos' }"
              class="block aspect-[4/3] rounded overflow-hidden border border-border bg-surface-alt hover:opacity-90 transition-opacity">
-            <img [src]="p.image_url" [alt]="p.caption" class="w-full h-full object-cover" />
+            <img [src]="p.image_url" [alt]="p.caption" loading="lazy" class="w-full h-full object-cover" />
           </a>
         </div>
       </div>
 
       <!-- Compact Flat Status Strip -->
       <div class="grid grid-cols-3 divide-x divide-border border border-border rounded-input bg-surface">
-        <a routerLink="/mitbringen" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+        <a routerLink="/mitbringen" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
           <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openBringCount }}</div>
-          <div class="text-[11px] sm:text-xs text-muted">Offene Mitbringsel</div>
+          <div class="text-[11px] sm:text-xs text-muted leading-tight">Offene Mitbringsel</div>
         </a>
-        <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+        <a routerLink="/orga" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
           <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openQuestionsCount }}</div>
-          <div class="text-[11px] sm:text-xs text-muted">Offene Fragen</div>
+          <div class="text-[11px] sm:text-xs text-muted leading-tight">Offene Fragen</div>
         </a>
-        <a routerLink="/orga" class="px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+        <a routerLink="/orga" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
           <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ freeCarSeats }}</div>
-          <div class="text-[11px] sm:text-xs text-muted">Freie Autoplätze</div>
+          <div class="text-[11px] sm:text-xs text-muted leading-tight">Freie Autoplätze</div>
         </a>
       </div>
     </div>
@@ -110,14 +110,14 @@
 
     <div class="space-y-3">
       <div *ngFor="let day of days" class="card-flat overflow-hidden">
-        <div class="px-4 py-2.5 bg-surface-alt/60 border-b border-border flex items-center justify-between gap-2">
+        <div class="px-4 py-2.5 bg-surface-alt/60 border-b border-border flex flex-wrap items-center justify-between gap-2">
           <span class="text-sm font-semibold text-main tabular-nums">{{ formatDay(day) }}</span>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <select
               *ngIf="unscheduledMeals.length > 0"
               [ngModel]="''"
               (ngModelChange)="assignMealDay($event, day)"
-              class="select-field !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs">
+              class="select-field !w-auto max-w-[140px] sm:max-w-[190px] !min-h-[30px] !py-0.5 !px-2 sm:!text-xs">
               <option value="" disabled>+ Essen</option>
               <option *ngFor="let m of unscheduledMeals" [value]="m.id">{{ m.title }}</option>
             </select>
@@ -126,7 +126,7 @@
               *ngIf="unscheduledActivities.length > 0"
               [ngModel]="''"
               (ngModelChange)="assignActivityDay($event, day)"
-              class="select-field !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs">
+              class="select-field !w-auto max-w-[140px] sm:max-w-[190px] !min-h-[30px] !py-0.5 !px-2 sm:!text-xs">
               <option value="" disabled>+ Aktivität</option>
               <option *ngFor="let a of unscheduledActivities" [value]="a.id">{{ a.title }}</option>
             </select>
@@ -140,39 +140,115 @@
           </div>
 
           <!-- Meals for day -->
-          <div *ngFor="let m of mealsForDay(day)" class="px-4 py-2.5 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="badge badge-primary">Essen</span>
-                <span class="text-sm font-medium text-main truncate">{{ m.title }}</span>
+          <div *ngFor="let m of mealsForDay(day)" class="px-4 py-2.5">
+            <div *ngIf="editingMealId !== m.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="badge badge-primary shrink-0">Essen</span>
+                  <span class="text-sm font-medium text-main break-words">{{ m.title }}</span>
+                </div>
+                <p class="text-xs text-muted mt-0.5">{{ cookNames(m) }}<span *ngIf="m.notes"> · {{ m.notes }}</span></p>
               </div>
-              <p class="text-xs text-muted mt-0.5">{{ cookNames(m) }}<span *ngIf="m.notes"> · {{ m.notes }}</span></p>
+              <div class="flex items-center gap-1 shrink-0 self-end sm:self-auto">
+                <button
+                  type="button"
+                  (click)="startEditMeal(m)"
+                  class="btn btn-ghost btn-sm !px-2 text-xs">
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  (click)="unassignMealDay(m.id)"
+                  title="Vom Tag lösen"
+                  class="text-xs text-muted hover:text-main px-2 py-1 rounded hover:bg-surface-alt">
+                  Entfernen
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              (click)="unassignMealDay(m.id)"
-              title="Vom Tag lösen"
-              class="text-xs text-muted hover:text-main px-2 py-1 rounded hover:bg-surface-alt shrink-0">
-              Entfernen
-            </button>
+
+            <form *ngIf="editingMealId === m.id" (ngSubmit)="saveEditMeal(m)" class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  [(ngModel)]="editMealTitle"
+                  [name]="'planEditMealTitle-' + m.id"
+                  placeholder="Gericht"
+                  class="input-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-5" />
+                <input
+                  type="text"
+                  [(ngModel)]="editMealNotes"
+                  [name]="'planEditMealNotes-' + m.id"
+                  placeholder="Notiz (optional)"
+                  class="input-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-4" />
+                <select
+                  [(ngModel)]="editMealDay"
+                  [name]="'planEditMealDay-' + m.id"
+                  class="select-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-3">
+                  <option value="">Kein fester Tag</option>
+                  <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="submit" [disabled]="!editMealTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+                <button type="button" (click)="cancelEditMeal()" class="btn btn-outline btn-sm">Abbrechen</button>
+              </div>
+            </form>
           </div>
 
           <!-- Activities for day -->
-          <div *ngFor="let a of activitiesForDay(day)" class="px-4 py-2.5 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="badge badge-neutral">Programm</span>
-                <span class="text-sm font-medium text-main truncate">{{ a.title }}</span>
+          <div *ngFor="let a of activitiesForDay(day)" class="px-4 py-2.5">
+            <div *ngIf="editingActivityId !== a.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="badge badge-neutral shrink-0">Programm</span>
+                  <span class="text-sm font-medium text-main break-words">{{ a.title }}</span>
+                </div>
+                <p *ngIf="a.notes" class="text-xs text-muted mt-0.5">{{ a.notes }}</p>
               </div>
-              <p *ngIf="a.notes" class="text-xs text-muted mt-0.5">{{ a.notes }}</p>
+              <div class="flex items-center gap-1 shrink-0 self-end sm:self-auto">
+                <button
+                  type="button"
+                  (click)="startEditActivity(a)"
+                  class="btn btn-ghost btn-sm !px-2 text-xs">
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  (click)="unassignActivityDay(a.id)"
+                  title="Vom Tag lösen"
+                  class="text-xs text-muted hover:text-main px-2 py-1 rounded hover:bg-surface-alt">
+                  Entfernen
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              (click)="unassignActivityDay(a.id)"
-              title="Vom Tag lösen"
-              class="text-xs text-muted hover:text-main px-2 py-1 rounded hover:bg-surface-alt shrink-0">
-              Entfernen
-            </button>
+
+            <form *ngIf="editingActivityId === a.id" (ngSubmit)="saveEditActivity(a)" class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  [(ngModel)]="editActivityTitle"
+                  [name]="'planEditActTitle-' + a.id"
+                  placeholder="Aktivität"
+                  class="input-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-5" />
+                <input
+                  type="text"
+                  [(ngModel)]="editActivityNotes"
+                  [name]="'planEditActNotes-' + a.id"
+                  placeholder="Notiz (optional)"
+                  class="input-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-4" />
+                <select
+                  [(ngModel)]="editActivityDay"
+                  [name]="'planEditActDay-' + a.id"
+                  class="select-field !min-h-[34px] !py-1 sm:!text-sm sm:col-span-3">
+                  <option value="">Ohne Tag</option>
+                  <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="submit" [disabled]="!editActivityTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+                <button type="button" (click)="cancelEditActivity()" class="btn btn-outline btn-sm">Abbrechen</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>

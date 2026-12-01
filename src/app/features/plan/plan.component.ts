@@ -39,6 +39,16 @@ export class PlanComponent implements OnInit, OnDestroy {
   statusLabels = ACTIVITY_STATUS_LABELS;
   showAccommodationDetails = false;
 
+  editingMealId: string | null = null;
+  editMealTitle = '';
+  editMealNotes = '';
+  editMealDay = '';
+
+  editingActivityId: string | null = null;
+  editActivityTitle = '';
+  editActivityNotes = '';
+  editActivityDay = '';
+
   private sub?: Subscription;
 
   constructor(
@@ -156,5 +166,55 @@ export class PlanComponent implements OnInit, OnDestroy {
 
   async unassignActivityDay(activityId: string): Promise<void> {
     await this.plannerData.updateActivity(activityId, { planned_day: null, status: 'idea' });
+  }
+
+  startEditMeal(m: Meal): void {
+    this.editingMealId = m.id;
+    this.editMealTitle = m.title;
+    this.editMealNotes = m.notes || '';
+    this.editMealDay = m.planned_day || '';
+  }
+
+  cancelEditMeal(): void {
+    this.editingMealId = null;
+  }
+
+  async saveEditMeal(m: Meal): Promise<void> {
+    if (!this.editMealTitle.trim()) return;
+    await this.plannerData.updateMeal(m.id, {
+      title: this.editMealTitle.trim(),
+      notes: this.editMealNotes.trim(),
+      planned_day: this.editMealDay || null
+    });
+    this.editingMealId = null;
+  }
+
+  startEditActivity(a: Activity): void {
+    this.editingActivityId = a.id;
+    this.editActivityTitle = a.title;
+    this.editActivityNotes = a.notes || '';
+    this.editActivityDay = a.planned_day || '';
+  }
+
+  cancelEditActivity(): void {
+    this.editingActivityId = null;
+  }
+
+  async saveEditActivity(a: Activity): Promise<void> {
+    if (!this.editActivityTitle.trim()) return;
+    const nextDay = this.editActivityDay || null;
+    await this.plannerData.updateActivity(a.id, {
+      title: this.editActivityTitle.trim(),
+      notes: this.editActivityNotes.trim(),
+      planned_day: nextDay,
+      status: nextDay
+        ? a.status === 'idea'
+          ? 'planned'
+          : a.status
+        : a.status === 'planned'
+          ? 'idea'
+          : a.status
+    });
+    this.editingActivityId = null;
   }
 }

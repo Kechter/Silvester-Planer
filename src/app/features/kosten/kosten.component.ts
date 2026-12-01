@@ -36,6 +36,17 @@ export class KostenComponent implements OnInit, OnDestroy {
   selectedSplitIds = new Set<string>();
   saving = false;
 
+  // Edit Expense Form
+  editingExpenseId: string | null = null;
+  editTitle = '';
+  editAmount: number | null = null;
+  editCurrency: Currency = 'EUR';
+  editPaidBy = '';
+  editDate = '';
+  editNotes = '';
+  editSplitIds = new Set<string>();
+  editSaving = false;
+
   private sub?: Subscription;
 
   constructor(
@@ -76,6 +87,15 @@ export class KostenComponent implements OnInit, OnDestroy {
 
   get previewEur(): number {
     return convertToEur(Number(this.newAmount) || 0, this.newCurrency, this.czkRate);
+  }
+
+  get editPreviewEur(): number {
+    return convertToEur(Number(this.editAmount) || 0, this.editCurrency, this.czkRate);
+  }
+
+  hasMember(memberId: string | null | undefined): boolean {
+    if (!memberId) return false;
+    return this.members.some((m) => m.id === memberId);
   }
 
   isInSplit(memberId: string): boolean {
@@ -121,8 +141,76 @@ export class KostenComponent implements OnInit, OnDestroy {
     await this.plannerData.toggleExpenseSettled(exp);
   }
 
-  async onDeleteExpense(id: string): Promise<void> {
-    await this.plannerData.deleteExpense(id);
+  async onDeleteExpense(exp: Expense): Promise<void> {
+    if (!window.confirm(`Ausgabe „${exp.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteExpense(exp.id);
+  }
+
+  startEditExpense(exp: Expense): void {
+    this.editingExpenseId = exp.id;
+    this.editTitle = exp.title;
+    this.editAmount = exp.original_amount;
+    this.editCurrency = exp.currency;
+    this.editPaidBy = exp.paid_by || '';
+    this.editDate = exp.expense_date || new Date().toISOString().slice(0, 10);
+    this.editNotes = exp.notes || '';
+    const initialSplit =
+      exp.split_between && exp.split_between.length > 0
+        ? exp.split_between
+        : this.members.map((m) => m.id);
+    this.editSplitIds = new Set(initialSplit);
+  }
+
+  cancelEditExpense(): void {
+    this.editingExpenseId = null;
+  }
+
+  isInEditSplit(memberId: string): boolean {
+    return this.editSplitIds.has(memberId);
+  }
+
+  toggleEditSplitMember(memberId: string): void {
+    if (this.editSplitIds.has(memberId)) {
+      if (this.editSplitIds.size > 1) {
+        this.editSplitIds.delete(memberId);
+      }
+    } else {
+      this.editSplitIds.add(memberId);
+    }
+  }
+
+  selectAllEditSplit(): void {
+    this.members.forEach((m) => this.editSplitIds.add(m.id));
+  }
+
+  async saveEditExpense(exp: Expense): Promise<void> {
+    const amt = Number(this.editAmount);
+    if (
+      !this.editTitle.trim() ||
+      !Number.isFinite(amt) ||
+      amt <= 0 ||
+      this.editSplitIds.size === 0 ||
+      this.editSaving
+    ) {
+      return;
+    }
+
+    this.editSaving = true;
+    try {
+      await this.plannerData.updateExpense(exp.id, {
+        title: this.editTitle,
+        original_amount: amt,
+        currency: this.editCurrency,
+        paid_by: this.editPaidBy || null,
+        paid_by_label: this.editPaidBy ? undefined : exp.paid_by_label,
+        split_between: Array.from(this.editSplitIds),
+        expense_date: this.editDate,
+        notes: this.editNotes
+      });
+      this.editingExpenseId = null;
+    } finally {
+      this.editSaving = false;
+    }
   }
 
   canDelete(exp: Expense): boolean {

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
@@ -27,17 +27,26 @@ export class OrgaComponent implements OnInit, OnDestroy {
   currentUser: Profile | null = null;
   carError = '';
 
-  // Add Car
+  // Add & Edit Car
   newDriverLabel = '';
   newSeatsTotal = 5;
   newDepartureInfo = '';
   newTrunkNotes = '';
+  editingCarId: string | null = null;
+  editCarDriverLabel = '';
+  editCarSeatsTotal = 5;
+  editCarDepartureInfo = '';
+  editCarTrunkNotes = '';
 
   // Questions
   questionFilter: 'all' | 'open' | 'resolved' = 'all';
   newQuestionTitle = '';
   newQuestionDetails = '';
   answerDrafts: Record<string, string> = {};
+  editingQuestionId: string | null = null;
+  editQuestionTitle = '';
+  editQuestionDetails = '';
+  editQuestionAnswer = '';
 
   // Photos
   photoFilter: 'all' | PhotoCategory = 'all';
@@ -46,6 +55,9 @@ export class OrgaComponent implements OnInit, OnDestroy {
   uploadingPhoto = false;
   photoError = '';
   lightboxPhoto: TripPhoto | null = null;
+  editingPhotoId: string | null = null;
+  editPhotoCaption = '';
+  editPhotoCategory: PhotoCategory = 'trip';
 
   private sub?: Subscription;
   private querySub?: Subscription;
@@ -155,8 +167,45 @@ export class OrgaComponent implements OnInit, OnDestroy {
     }
   }
 
-  async onDeleteCar(carId: string): Promise<void> {
-    await this.plannerData.deleteCar(carId);
+  async onDeleteCar(car: Car): Promise<void> {
+    if (!window.confirm(`Auto „${car.driver_label}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteCar(car.id);
+  }
+
+  minSeatsForCar(car: Car): number {
+    return Math.max(1, this.occupiedSeats(car));
+  }
+
+  startEditCar(car: Car): void {
+    this.carError = '';
+    this.editingCarId = car.id;
+    this.editCarDriverLabel = car.driver_label;
+    this.editCarSeatsTotal = car.seats_total;
+    this.editCarDepartureInfo = car.departure_info || '';
+    this.editCarTrunkNotes = car.trunk_notes || '';
+  }
+
+  cancelEditCar(): void {
+    this.editingCarId = null;
+  }
+
+  async saveEditCar(car: Car): Promise<void> {
+    const driver = this.editCarDriverLabel.trim();
+    if (!driver) return;
+    const seats = Number(this.editCarSeatsTotal);
+    const minSeats = this.minSeatsForCar(car);
+    if (!Number.isFinite(seats) || seats < minSeats) {
+      this.carError = 'Plätze dürfen nicht kleiner als die aktuell belegten Plätze sein.';
+      return;
+    }
+    this.carError = '';
+    await this.plannerData.updateCar(car.id, {
+      driver_label: driver,
+      seats_total: Math.min(12, seats),
+      departure_info: this.editCarDepartureInfo.trim(),
+      trunk_notes: this.editCarTrunkNotes.trim()
+    });
+    this.editingCarId = null;
   }
 
   // Questions
@@ -176,6 +225,7 @@ export class OrgaComponent implements OnInit, OnDestroy {
   }
 
   async onAssignQuestion(q: Question, memberId: string): Promise<void> {
+    if (memberId === '__label__') return;
     if (!memberId) {
       await this.plannerData.updateQuestion(q.id, { assigned_to: null, assigned_label: '' });
       return;
@@ -192,8 +242,33 @@ export class OrgaComponent implements OnInit, OnDestroy {
     });
   }
 
-  async onDeleteQuestion(id: string): Promise<void> {
-    await this.plannerData.deleteQuestion(id);
+  async onDeleteQuestion(q: Question): Promise<void> {
+    if (!window.confirm(`Frage „${q.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteQuestion(q.id);
+  }
+
+  startEditQuestion(q: Question): void {
+    this.editingQuestionId = q.id;
+    this.editQuestionTitle = q.title;
+    this.editQuestionDetails = q.details || '';
+    this.editQuestionAnswer = q.answer || '';
+  }
+
+  cancelEditQuestion(): void {
+    this.editingQuestionId = null;
+  }
+
+  async saveEditQuestion(q: Question): Promise<void> {
+    const title = this.editQuestionTitle.trim();
+    if (!title) return;
+    const trimmedAnswer = this.editQuestionAnswer.trim();
+    await this.plannerData.updateQuestion(q.id, {
+      title,
+      details: this.editQuestionDetails.trim(),
+      answer: trimmedAnswer
+    });
+    this.answerDrafts[q.id] = trimmedAnswer;
+    this.editingQuestionId = null;
   }
 
   // Photos
@@ -217,10 +292,90 @@ export class OrgaComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (!this.lightboxPhoto) return;
+    if (event.key === 'Escape') {
+      this.closeLightbox();
+      return;
+    }
+    const tag = (event.target as HTMLElement | null)?.tagName || '';
+    if (this.editingPhotoId || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+      return;
+    }
+    if (event.key === 'ArrowLeft') {
+      this.prevLightboxPhoto();
+    } else if (event.key === 'ArrowRight') {
+      this.nextLightboxPhoto();
+    }
+  }
+
+  get lightboxList(): TripPhoto[] {
+    return this.filteredPhotos.length > 0 ? this.filteredPhotos : this.photos;
+  }
+
+  get lightboxIndex(): number {
+    if (!this.lightboxPhoto) return -1;
+    return this.lightboxList.findIndex((p) => p.id === this.lightboxPhoto!.id);
+  }
+
+  prevLightboxPhoto(): void {
+    const list = this.lightboxList;
+    if (list.length <= 1 || !this.lightboxPhoto) return;
+    const idx = this.lightboxIndex;
+    const prevIdx = idx <= 0 ? list.length - 1 : idx - 1;
+    this.openLightbox(list[prevIdx]);
+  }
+
+  nextLightboxPhoto(): void {
+    const list = this.lightboxList;
+    if (list.length <= 1 || !this.lightboxPhoto) return;
+    const idx = this.lightboxIndex;
+    const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
+    this.openLightbox(list[nextIdx]);
+  }
+
+  openLightbox(photo: TripPhoto): void {
+    this.lightboxPhoto = photo;
+    this.editingPhotoId = null;
+  }
+
+  closeLightbox(): void {
+    this.lightboxPhoto = null;
+    this.editingPhotoId = null;
+  }
+
+  startEditPhoto(photo: TripPhoto): void {
+    this.editingPhotoId = photo.id;
+    this.editPhotoCaption = photo.caption || '';
+    this.editPhotoCategory = photo.category;
+  }
+
+  cancelEditPhoto(): void {
+    this.editingPhotoId = null;
+  }
+
+  async saveEditPhoto(photo: TripPhoto): Promise<void> {
+    const caption = this.editPhotoCaption.trim();
+    await this.plannerData.updateTripPhoto(photo.id, {
+      caption,
+      category: this.editPhotoCategory
+    });
+    if (this.lightboxPhoto?.id === photo.id) {
+      this.lightboxPhoto = {
+        ...this.lightboxPhoto,
+        caption,
+        category: this.editPhotoCategory
+      };
+    }
+    this.editingPhotoId = null;
+  }
+
   async onDeletePhoto(photo: TripPhoto): Promise<void> {
+    if (!window.confirm(`Foto „${photo.caption || 'ohne Titel'}“ wirklich löschen?`)) return;
     await this.plannerData.deleteTripPhoto(photo);
     if (this.lightboxPhoto?.id === photo.id) {
-      this.lightboxPhoto = null;
+      this.closeLightbox();
     }
   }
 }

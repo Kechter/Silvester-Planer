@@ -5,7 +5,7 @@
       <p class="page-subtitle">Essensplan, Aktivitäten, Kurz-Umfragen und gemeinsame Spieleliste</p>
     </div>
 
-    <div class="seg-control self-start sm:self-auto overflow-x-auto max-w-full no-scrollbar">
+    <div class="seg-control w-full sm:w-auto grid grid-cols-2 sm:inline-flex gap-0.5">
       <button type="button" (click)="activeTab = 'meals'" [class.seg-tab-active]="activeTab === 'meals'" class="seg-tab whitespace-nowrap">
         Essen ({{ meals.length }})
       </button>
@@ -33,25 +33,56 @@
 
     <div class="space-y-3">
       <div *ngFor="let meal of meals" class="card space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div *ngIf="editingMealId !== meal.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-semibold text-main">{{ meal.title }}</h2>
             <p *ngIf="meal.notes" class="text-xs text-muted mt-0.5">{{ meal.notes }}</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <select
               [ngModel]="meal.planned_day || ''"
               (ngModelChange)="onSetMealDay(meal, $event)"
               aria-label="Tag zuweisen"
-              class="select-field !w-auto !min-h-[32px] !py-1 !text-xs">
+              class="select-field !w-auto !min-h-[32px] !py-1 sm:!text-xs">
               <option value="">Kein fester Tag</option>
               <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
             </select>
-            <button *ngIf="canDelete(meal.created_by)" type="button" (click)="onDeleteMeal(meal.id)" class="btn btn-ghost btn-sm text-danger">
+            <button type="button" (click)="startEditMeal(meal)" class="btn btn-ghost btn-sm !px-2 text-xs">
+              Bearbeiten
+            </button>
+            <button *ngIf="canDelete(meal.created_by)" type="button" (click)="onDeleteMeal(meal)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
               Löschen
             </button>
           </div>
         </div>
+
+        <form *ngIf="editingMealId === meal.id" (ngSubmit)="saveEditMeal(meal)" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              [(ngModel)]="editMealTitle"
+              [name]="'editMealTitle-' + meal.id"
+              placeholder="Gericht"
+              class="input-field sm:col-span-5" />
+            <input
+              type="text"
+              [(ngModel)]="editMealNotes"
+              [name]="'editMealNotes-' + meal.id"
+              placeholder="Notiz (optional)"
+              class="input-field sm:col-span-4" />
+            <select
+              [(ngModel)]="editMealDay"
+              [name]="'editMealDay-' + meal.id"
+              class="select-field sm:col-span-3">
+              <option value="">Kein fester Tag</option>
+              <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="submit" [disabled]="!editMealTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditMeal()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="text-muted mr-1">Koch-Team:</span>
@@ -67,13 +98,39 @@
 
         <div class="pt-2 border-t border-border space-y-2">
           <div *ngIf="ingredientsForMeal(meal.id).length > 0" class="flex flex-wrap gap-1.5">
-            <span *ngFor="let ing of ingredientsForMeal(meal.id)"
-                  class="badge"
-                  [ngClass]="ing.status === 'open' ? 'badge-neutral' : 'badge-success'">
-              {{ ing.title }}
+            <button
+              *ngFor="let ing of ingredientsForMeal(meal.id)"
+              type="button"
+              (click)="startEditIngredient(ing)"
+              title="Klicken zum Bearbeiten"
+              class="badge cursor-pointer hover:opacity-80 transition-opacity"
+              [ngClass]="ing.status === 'open' ? 'badge-neutral' : 'badge-success'">
+              <span>{{ ing.title }}</span>
+              <span *ngIf="ing.quantity" class="tabular-nums">· {{ ing.quantity }}</span>
               <span *ngIf="ing.assigned_label">({{ ing.assigned_label }})</span>
-            </span>
+            </button>
           </div>
+
+          <form
+            *ngIf="editingIngredientForMeal(meal.id) as editIng"
+            (ngSubmit)="saveEditIngredient(editIng)"
+            class="flex flex-wrap items-center gap-1.5 p-2 rounded-input bg-surface-alt/50 border border-border">
+            <input
+              type="text"
+              [(ngModel)]="editIngredientTitle"
+              [name]="'editIngTitle-' + editIng.id"
+              placeholder="Zutat"
+              class="input-field !min-h-[30px] !py-0.5 sm:!text-xs flex-1 min-w-[140px]" />
+            <input
+              type="text"
+              [(ngModel)]="editIngredientQuantity"
+              [name]="'editIngQty-' + editIng.id"
+              placeholder="Menge (optional)"
+              class="input-field !min-h-[30px] !py-0.5 sm:!text-xs w-full sm:w-28" />
+            <button type="submit" [disabled]="!editIngredientTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button *ngIf="canDelete(editIng.created_by)" type="button" (click)="onDeleteIngredient(editIng)" class="btn btn-ghost btn-sm text-danger">Löschen</button>
+            <button type="button" (click)="cancelEditIngredient()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </form>
 
           <form (ngSubmit)="onAddMealIngredient(meal)" class="flex items-center gap-2">
             <input
@@ -81,7 +138,7 @@
               [(ngModel)]="ingredientDrafts[meal.id]"
               [name]="'ing-' + meal.id"
               placeholder="+ Zutat auf Mitbringliste setzen..."
-              class="input-field !min-h-[32px] !py-1 !text-xs flex-1" />
+              class="input-field !min-h-[32px] !py-1 sm:!text-xs flex-1" />
             <button type="submit" [disabled]="!(ingredientDrafts[meal.id] || '').trim()" class="btn btn-outline btn-sm shrink-0">
               Auf Liste
             </button>
@@ -104,18 +161,18 @@
       <button type="submit" [disabled]="!newActivityTitle.trim()" class="btn btn-primary sm:col-span-2">Hinzufügen</button>
     </form>
 
-    <div class="seg-control">
-      <button type="button" (click)="activityFilter = 'all'" [class.seg-tab-active]="activityFilter === 'all'" class="seg-tab !py-1 !text-xs">Alle</button>
-      <button type="button" (click)="activityFilter = 'idea'" [class.seg-tab-active]="activityFilter === 'idea'" class="seg-tab !py-1 !text-xs">Ideen</button>
-      <button type="button" (click)="activityFilter = 'planned'" [class.seg-tab-active]="activityFilter === 'planned'" class="seg-tab !py-1 !text-xs">Geplant</button>
-      <button type="button" (click)="activityFilter = 'done'" [class.seg-tab-active]="activityFilter === 'done'" class="seg-tab !py-1 !text-xs">Erledigt</button>
+    <div class="seg-control w-full sm:w-auto grid grid-cols-4 sm:inline-flex">
+      <button type="button" (click)="activityFilter = 'all'" [class.seg-tab-active]="activityFilter === 'all'" class="seg-tab !py-1 !px-1.5 sm:!px-3 !text-xs">Alle</button>
+      <button type="button" (click)="activityFilter = 'idea'" [class.seg-tab-active]="activityFilter === 'idea'" class="seg-tab !py-1 !px-1.5 sm:!px-3 !text-xs">Ideen</button>
+      <button type="button" (click)="activityFilter = 'planned'" [class.seg-tab-active]="activityFilter === 'planned'" class="seg-tab !py-1 !px-1.5 sm:!px-3 !text-xs">Geplant</button>
+      <button type="button" (click)="activityFilter = 'done'" [class.seg-tab-active]="activityFilter === 'done'" class="seg-tab !py-1 !px-1.5 sm:!px-3 !text-xs">Erledigt</button>
     </div>
 
     <app-empty-state *ngIf="filteredActivities.length === 0" title="Keine Aktivitäten in diesem Filter"></app-empty-state>
 
     <div class="space-y-3">
       <div *ngFor="let act of filteredActivities" class="card space-y-2.5">
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+        <div *ngIf="editingActivityId !== act.id" class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
           <div>
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="text-base font-semibold text-main">{{ act.title }}</h2>
@@ -132,7 +189,7 @@
               [ngModel]="act.planned_day || ''"
               (ngModelChange)="onSetActivityDay(act, $event)"
               aria-label="Tag wählen"
-              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 sm:!text-xs">
               <option value="">Ohne Tag</option>
               <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
             </select>
@@ -141,17 +198,63 @@
               [ngModel]="act.status"
               (ngModelChange)="onSetActivityStatus(act, $event)"
               aria-label="Status wählen"
-              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 !text-xs">
+              class="select-field !w-auto !min-h-[30px] !py-0.5 !px-2 sm:!text-xs">
               <option value="idea">Idee</option>
               <option value="planned">Geplant</option>
               <option value="done">Erledigt</option>
             </select>
 
-            <button *ngIf="canDelete(act.created_by)" type="button" (click)="onDeleteActivity(act.id)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+            <button type="button" (click)="startEditActivity(act)" class="btn btn-ghost btn-sm !px-2 text-xs">
+              Bearbeiten
+            </button>
+
+            <button *ngIf="canDelete(act.created_by)" type="button" (click)="onDeleteActivity(act)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
               Löschen
             </button>
           </div>
         </div>
+
+        <form *ngIf="editingActivityId === act.id" (ngSubmit)="saveEditActivity(act)" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              [(ngModel)]="editActivityTitle"
+              [name]="'editActTitle-' + act.id"
+              placeholder="Aktivität"
+              class="input-field sm:col-span-5" />
+            <select
+              [(ngModel)]="editActivityCategory"
+              [name]="'editActCat-' + act.id"
+              class="select-field sm:col-span-3">
+              <option *ngFor="let cat of activityCategories" [value]="cat">{{ activityCategoryLabels[cat] }}</option>
+            </select>
+            <select
+              [(ngModel)]="editActivityStatus"
+              [name]="'editActStatus-' + act.id"
+              class="select-field sm:col-span-2">
+              <option value="idea">Idee</option>
+              <option value="planned">Geplant</option>
+              <option value="done">Erledigt</option>
+            </select>
+            <select
+              [(ngModel)]="editActivityDay"
+              [name]="'editActDay-' + act.id"
+              class="select-field sm:col-span-2">
+              <option value="">Ohne Tag</option>
+              <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
+            </select>
+          </div>
+          <input
+            type="text"
+            [(ngModel)]="editActivityNotes"
+            [name]="'editActNotes-' + act.id"
+            placeholder="Notiz (optional)"
+            class="input-field" />
+          <div class="flex items-center gap-2">
+            <button type="submit" [disabled]="!editActivityTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditActivity()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
 
         <div class="flex flex-wrap items-center gap-2 pt-1">
           <button
@@ -206,7 +309,7 @@
             [(ngModel)]="newPollOptions[i]"
             [name]="'pollOpt-' + i"
             [placeholder]="'Option ' + (i + 1)"
-            class="input-field !min-h-[34px] !py-1 !text-xs flex-1" />
+            class="input-field !min-h-[34px] !py-1 sm:!text-xs flex-1" />
           <button
             *ngIf="newPollOptions.length > 2"
             type="button"
@@ -238,68 +341,123 @@
 
     <div class="space-y-3">
       <div *ngFor="let poll of polls" class="card space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-semibold text-main">{{ poll.question }}</h2>
-              <span *ngIf="poll.multiple_choice" class="badge badge-neutral">Mehrfachauswahl</span>
-              <span *ngIf="poll.closed" class="badge badge-warning">Beendet</span>
-            </div>
-            <p class="text-xs text-muted mt-0.5 tabular-nums">{{ totalPollVotes(poll) }} Stimmen abgegeben</p>
-          </div>
-
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onTogglePollClosed(poll)" class="btn btn-outline btn-sm">
-              {{ poll.closed ? 'Wieder öffnen' : 'Beenden' }}
-            </button>
-            <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onDeletePoll(poll.id)" class="btn btn-ghost btn-sm text-danger">
-              Löschen
-            </button>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <button
-            *ngFor="let opt of poll.options"
-            type="button"
-            [disabled]="poll.closed"
-            (click)="onVotePoll(poll, opt.id)"
-            class="w-full text-left relative overflow-hidden rounded-input border px-3 py-2.5 transition-colors disabled:opacity-80 disabled:cursor-default"
-            [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary' : 'border-border hover:border-brand-primary/50'">
-            <!-- Progress Fill -->
-            <div
-              class="absolute inset-y-0 left-0 bg-brand-primary/15 transition-all duration-300 pointer-events-none"
-              [style.width.%]="optionPercent(poll, opt.id)">
+        <ng-container *ngIf="editingPollId !== poll.id">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-main">{{ poll.question }}</h2>
+                <span *ngIf="poll.multiple_choice" class="badge badge-neutral">Mehrfachauswahl</span>
+                <span *ngIf="poll.closed" class="badge badge-warning">Beendet</span>
+              </div>
+              <p class="text-xs text-muted mt-0.5 tabular-nums">{{ totalPollVotes(poll) }} Stimmen abgegeben</p>
             </div>
 
-            <div class="relative flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0"
-                      [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary bg-brand-primary text-on-primary' : 'border-border bg-surface'">
-                  <svg *ngIf="hasVotedOption(poll, opt.id)" class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                  </svg>
-                </span>
-                <span class="text-sm font-medium text-main truncate">{{ opt.label }}</span>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button type="button" (click)="startEditPoll(poll)" class="btn btn-ghost btn-sm !px-2 text-xs">
+                Bearbeiten
+              </button>
+              <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onTogglePollClosed(poll)" class="btn btn-outline btn-sm">
+                {{ poll.closed ? 'Wieder öffnen' : 'Beenden' }}
+              </button>
+              <button *ngIf="canDelete(poll.created_by)" type="button" (click)="onDeletePoll(poll)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+                Löschen
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <button
+              *ngFor="let opt of poll.options"
+              type="button"
+              [disabled]="poll.closed"
+              (click)="onVotePoll(poll, opt.id)"
+              class="w-full text-left relative overflow-hidden rounded-input border px-3 py-2.5 transition-colors disabled:opacity-80 disabled:cursor-default"
+              [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary' : 'border-border hover:border-brand-primary/50'">
+              <!-- Progress Fill -->
+              <div
+                class="absolute inset-y-0 left-0 bg-brand-primary/15 transition-all duration-300 pointer-events-none"
+                [style.width.%]="optionPercent(poll, opt.id)">
               </div>
 
-              <div class="flex items-center gap-2 shrink-0">
-                <div class="flex -space-x-1">
-                  <app-avatar
-                    *ngFor="let voter of optionVoters(poll, opt.id).slice(0, 5)"
-                    [name]="voter.username"
-                    [color]="voter.avatar_color"
-                    [imageUrl]="voter.avatar_url || ''"
-                    size="xs">
-                  </app-avatar>
+              <div class="relative flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0"
+                        [ngClass]="hasVotedOption(poll, opt.id) ? 'border-brand-primary bg-brand-primary text-on-primary' : 'border-border bg-surface'">
+                    <svg *ngIf="hasVotedOption(poll, opt.id)" class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                  </span>
+                  <span class="text-sm font-medium text-main break-words">{{ opt.label }}</span>
                 </div>
-                <span class="text-xs font-medium text-muted tabular-nums min-w-[44px] text-right">
-                  {{ optionVoters(poll, opt.id).length }} ({{ optionPercent(poll, opt.id) }}%)
-                </span>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  <div class="flex -space-x-1">
+                    <app-avatar
+                      *ngFor="let voter of optionVoters(poll, opt.id).slice(0, 5)"
+                      [name]="voter.username"
+                      [color]="voter.avatar_color"
+                      [imageUrl]="voter.avatar_url || ''"
+                      size="xs">
+                    </app-avatar>
+                  </div>
+                  <span class="text-xs font-medium text-muted tabular-nums min-w-[44px] text-right">
+                    {{ optionVoters(poll, opt.id).length }} ({{ optionPercent(poll, opt.id) }}%)
+                  </span>
+                </div>
               </div>
+            </button>
+          </div>
+        </ng-container>
+
+        <form *ngIf="editingPollId === poll.id" (ngSubmit)="saveEditPoll(poll)" class="space-y-3">
+          <div class="text-xs font-semibold text-main">Umfrage bearbeiten</div>
+          <input
+            type="text"
+            [(ngModel)]="editPollQuestion"
+            [name]="'editPollQuestion-' + poll.id"
+            placeholder="Frage"
+            class="input-field" />
+
+          <div class="grid sm:grid-cols-2 gap-2">
+            <div *ngFor="let opt of editPollOptions; let i = index; trackBy: trackOptionIndex" class="flex items-center gap-1.5">
+              <input
+                type="text"
+                [(ngModel)]="editPollOptions[i].label"
+                [name]="'editPollOpt-' + poll.id + '-' + i"
+                [placeholder]="'Option ' + (i + 1)"
+                class="input-field !min-h-[34px] !py-1 sm:!text-xs flex-1" />
+              <button
+                *ngIf="editPollOptions.length > 2"
+                type="button"
+                (click)="removeEditPollOption(i)"
+                title="Option entfernen"
+                class="btn btn-ghost btn-sm !px-2 text-muted hover:text-danger">
+                ×
+              </button>
             </div>
-          </button>
-        </div>
+          </div>
+
+          <p class="text-[11px] text-muted">
+            Hinweis: Bestehende Stimmen für beibehaltene Optionen bleiben erhalten.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-4">
+              <button type="button" (click)="addEditPollOption()" [disabled]="editPollOptions.length >= 8" class="btn btn-outline btn-sm">
+                + Option
+              </button>
+              <label class="inline-flex items-center gap-1.5 text-xs text-muted cursor-pointer">
+                <input type="checkbox" [(ngModel)]="editPollMultiple" [name]="'editPollMultiple-' + poll.id" class="accent-brand-primary rounded" />
+                <span>Mehrfachauswahl</span>
+              </label>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button type="submit" [disabled]="!canSavePollEdit" class="btn btn-primary btn-sm">Speichern</button>
+              <button type="button" (click)="cancelEditPoll()" class="btn btn-outline btn-sm">Abbrechen</button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   </ng-container>
@@ -322,31 +480,69 @@
     <app-empty-state *ngIf="gameItems.length === 0" title="Noch keine Spiele auf der Liste"></app-empty-state>
 
     <div *ngIf="gameItems.length > 0" class="card-flat divide-y divide-border overflow-hidden">
-      <div *ngFor="let game of gameItems" class="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium text-main">{{ game.title }}</span>
-            <span *ngIf="game.game_type" class="badge badge-neutral">{{ gameTypeLabels[game.game_type] }}</span>
-            <span *ngIf="game.game_players" class="badge badge-neutral tabular-nums">{{ game.game_players }} Spieler</span>
+      <div *ngFor="let game of gameItems" class="p-3.5 sm:px-4">
+        <div *ngIf="editingGameId !== game.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium text-main">{{ game.title }}</span>
+              <span *ngIf="game.game_type" class="badge badge-neutral">{{ gameTypeLabels[game.game_type] }}</span>
+              <span *ngIf="game.game_players" class="badge badge-neutral tabular-nums">{{ game.game_players }} Spieler</span>
+            </div>
+            <p class="text-xs text-muted mt-0.5">
+              Mitbringer: <strong class="font-medium text-main">{{ gameAssigneeLabel(game) }}</strong>
+              <span *ngIf="game.notes"> · {{ game.notes }}</span>
+            </p>
           </div>
-          <p class="text-xs text-muted mt-0.5">
-            Mitbringer: <strong class="font-medium text-main">{{ gameAssigneeLabel(game) }}</strong>
-            <span *ngIf="game.notes"> · {{ game.notes }}</span>
-          </p>
+
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              (click)="onToggleClaimGame(game)"
+              class="btn btn-sm"
+              [ngClass]="game.assigned_to === currentUser?.id ? 'btn-primary' : 'btn-outline'">
+              {{ game.assigned_to === currentUser?.id ? 'Bringe ich mit' : 'Bring ich mit' }}
+            </button>
+            <button type="button" (click)="startEditGame(game)" class="btn btn-ghost btn-sm !px-2 text-xs">
+              Bearbeiten
+            </button>
+            <button *ngIf="canDelete(game.created_by)" type="button" (click)="onDeleteGame(game)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+              Löschen
+            </button>
+          </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            (click)="onToggleClaimGame(game)"
-            class="btn btn-sm"
-            [ngClass]="game.assigned_to === currentUser?.id ? 'btn-primary' : 'btn-outline'">
-            {{ game.assigned_to === currentUser?.id ? 'Bringe ich mit' : 'Bring ich mit' }}
-          </button>
-          <button *ngIf="canDelete(game.created_by)" type="button" (click)="onDeleteGame(game.id)" class="btn btn-ghost btn-sm text-danger">
-            Löschen
-          </button>
-        </div>
+        <form *ngIf="editingGameId === game.id" (ngSubmit)="saveEditGame(game)" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              [(ngModel)]="editGameTitle"
+              [name]="'editGameTitle-' + game.id"
+              placeholder="Spiel"
+              class="input-field sm:col-span-5" />
+            <select
+              [(ngModel)]="editGameType"
+              [name]="'editGameType-' + game.id"
+              class="select-field sm:col-span-3">
+              <option *ngFor="let gt of gameTypes" [value]="gt">{{ gameTypeLabels[gt] }}</option>
+            </select>
+            <input
+              type="text"
+              [(ngModel)]="editGamePlayers"
+              [name]="'editGamePlayers-' + game.id"
+              placeholder="Spieler (z. B. 2–6)"
+              class="input-field sm:col-span-4" />
+          </div>
+          <input
+            type="text"
+            [(ngModel)]="editGameNotes"
+            [name]="'editGameNotes-' + game.id"
+            placeholder="Notiz (optional)"
+            class="input-field" />
+          <div class="flex items-center gap-2">
+            <button type="submit" [disabled]="!editGameTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+            <button type="button" (click)="cancelEditGame()" class="btn btn-outline btn-sm">Abbrechen</button>
+          </div>
+        </form>
       </div>
     </div>
   </ng-container>

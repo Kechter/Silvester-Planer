@@ -8,23 +8,23 @@
 
   <!-- Add Expense -->
   <form (ngSubmit)="onAddExpense()" class="card space-y-3">
-    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-      <div class="sm:col-span-5">
+    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+      <div class="col-span-2 sm:col-span-5">
         <label class="form-label" for="expTitle">Wofür?</label>
         <input id="expTitle" type="text" [(ngModel)]="newTitle" name="newTitle" placeholder="z. B. Einkauf Kaufland, Cider, Raclette" class="input-field" />
       </div>
-      <div class="sm:col-span-2">
+      <div class="col-span-1 sm:col-span-2">
         <label class="form-label" for="expAmount">Betrag</label>
-        <input id="expAmount" type="number" step="0.01" min="0" [(ngModel)]="newAmount" name="newAmount" placeholder="0.00" class="input-field tabular-nums" />
+        <input id="expAmount" type="number" inputmode="decimal" step="0.01" min="0" [(ngModel)]="newAmount" name="newAmount" placeholder="0.00" class="input-field tabular-nums" />
       </div>
-      <div class="sm:col-span-2">
+      <div class="col-span-1 sm:col-span-2">
         <label class="form-label" for="expCurrency">Währung</label>
         <select id="expCurrency" [(ngModel)]="newCurrency" name="newCurrency" class="select-field">
           <option value="EUR">EUR</option>
           <option value="CZK">CZK</option>
         </select>
       </div>
-      <div class="sm:col-span-3">
+      <div class="col-span-2 sm:col-span-3">
         <label class="form-label" for="expPaidBy">Bezahlt von</label>
         <select id="expPaidBy" [(ngModel)]="newPaidBy" name="newPaidBy" class="select-field">
           <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
@@ -70,13 +70,13 @@
       </p>
 
       <div *ngIf="summary.transfers.length > 0" class="divide-y divide-border">
-        <div *ngFor="let t of summary.transfers" class="py-2 flex items-center justify-between text-sm">
-          <span>
+        <div *ngFor="let t of summary.transfers" class="py-2 flex items-center justify-between gap-2 text-sm">
+          <span class="min-w-0">
             <strong class="font-medium">{{ t.fromName }}</strong>
             <span class="text-muted"> zahlt an </span>
             <strong class="font-medium">{{ t.toName }}</strong>
           </span>
-          <span class="font-semibold text-brand-primary tabular-nums">{{ t.amountEur | number:'1.2-2' }} €</span>
+          <span class="font-semibold text-brand-primary tabular-nums shrink-0">{{ t.amountEur | number:'1.2-2' }} €</span>
         </div>
       </div>
     </div>
@@ -84,9 +84,9 @@
     <div class="card space-y-2.5">
       <h2 class="section-title">Salden</h2>
       <div class="divide-y divide-border">
-        <div *ngFor="let b of summary.balances" class="py-2 flex items-center justify-between text-sm">
-          <span class="font-medium text-main">{{ b.name }}</span>
-          <span class="tabular-nums font-medium"
+        <div *ngFor="let b of summary.balances" class="py-2 flex items-center justify-between gap-2 text-sm">
+          <span class="font-medium text-main min-w-0 truncate">{{ b.name }}</span>
+          <span class="tabular-nums font-medium shrink-0"
                 [ngClass]="b.netEur > 0.01 ? 'text-success' : (b.netEur < -0.01 ? 'text-danger' : 'text-muted')">
             {{ b.netEur >= 0 ? '+' : '' }}{{ b.netEur | number:'1.2-2' }} €
           </span>
@@ -106,32 +106,103 @@
     </app-empty-state>
 
     <div *ngIf="expenses.length > 0" class="card-flat divide-y divide-border overflow-hidden">
-      <div *ngFor="let exp of expenses" class="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium text-main" [class.line-through]="exp.settled" [class.text-muted]="exp.settled">
-              {{ exp.title }}
-            </span>
-            <span class="badge badge-neutral tabular-nums">{{ formatDate(exp.expense_date) }}</span>
-            <span *ngIf="exp.settled" class="badge badge-success">Beglichen</span>
+      <div *ngFor="let exp of expenses" class="p-3.5 sm:px-4">
+        <div *ngIf="editingExpenseId !== exp.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium text-main" [class.line-through]="exp.settled" [class.text-muted]="exp.settled">
+                {{ exp.title }}
+              </span>
+              <span class="badge badge-neutral tabular-nums">{{ formatDate(exp.expense_date) }}</span>
+              <span *ngIf="exp.settled" class="badge badge-success">Beglichen</span>
+            </div>
+            <p class="text-xs text-muted mt-0.5">
+              Bezahlt von <strong class="text-main font-medium">{{ payerName(exp) }}</strong> · für {{ splitNames(exp) }}
+            </p>
+            <p *ngIf="exp.notes" class="text-xs text-muted mt-0.5">{{ exp.notes }}</p>
           </div>
-          <p class="text-xs text-muted mt-0.5">
-            Bezahlt von <strong class="text-main font-medium">{{ payerName(exp) }}</strong> · für {{ splitNames(exp) }}
-          </p>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="text-right tabular-nums">
+              <div class="text-sm font-semibold text-main">{{ exp.amount_eur | number:'1.2-2' }} €</div>
+              <div *ngIf="exp.currency === 'CZK'" class="text-[11px] text-muted">{{ exp.original_amount | number:'1.0-0' }} CZK</div>
+            </div>
+            <button type="button" (click)="onToggleSettled(exp)" class="btn btn-outline btn-sm">
+              {{ exp.settled ? 'Offen' : 'Beglichen' }}
+            </button>
+            <button type="button" (click)="startEditExpense(exp)" class="btn btn-ghost btn-sm !px-2 text-xs">
+              Bearbeiten
+            </button>
+            <button *ngIf="canDelete(exp)" type="button" (click)="onDeleteExpense(exp)" class="btn btn-ghost btn-sm !px-2 text-xs text-danger">
+              Löschen
+            </button>
+          </div>
         </div>
 
-        <div class="flex items-center gap-2.5 shrink-0">
-          <div class="text-right tabular-nums">
-            <div class="text-sm font-semibold text-main">{{ exp.amount_eur | number:'1.2-2' }} €</div>
-            <div *ngIf="exp.currency === 'CZK'" class="text-[11px] text-muted">{{ exp.original_amount | number:'1.0-0' }} CZK</div>
+        <form *ngIf="editingExpenseId === exp.id" (ngSubmit)="saveEditExpense(exp)" class="space-y-3">
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+            <div class="col-span-2 sm:col-span-5">
+              <label class="form-label" [for]="'editExpTitle-' + exp.id">Wofür?</label>
+              <input [id]="'editExpTitle-' + exp.id" type="text" [(ngModel)]="editTitle" [name]="'editTitle-' + exp.id" placeholder="Bezeichnung" class="input-field" />
+            </div>
+            <div class="col-span-1 sm:col-span-2">
+              <label class="form-label" [for]="'editExpAmount-' + exp.id">Betrag</label>
+              <input [id]="'editExpAmount-' + exp.id" type="number" inputmode="decimal" step="0.01" min="0.01" [(ngModel)]="editAmount" [name]="'editAmount-' + exp.id" class="input-field tabular-nums" />
+            </div>
+            <div class="col-span-1 sm:col-span-2">
+              <label class="form-label" [for]="'editExpCurrency-' + exp.id">Währung</label>
+              <select [id]="'editExpCurrency-' + exp.id" [(ngModel)]="editCurrency" [name]="'editCurrency-' + exp.id" class="select-field">
+                <option value="EUR">EUR</option>
+                <option value="CZK">CZK</option>
+              </select>
+            </div>
+            <div class="col-span-2 sm:col-span-3">
+              <label class="form-label" [for]="'editExpPaidBy-' + exp.id">Bezahlt von</label>
+              <select [id]="'editExpPaidBy-' + exp.id" [(ngModel)]="editPaidBy" [name]="'editPaidBy-' + exp.id" class="select-field">
+                <option *ngIf="!editPaidBy || !hasMember(editPaidBy)" [value]="editPaidBy">{{ exp.paid_by_label || 'Unbekannt' }}</option>
+                <option *ngFor="let m of members" [value]="m.id">{{ m.username }}</option>
+              </select>
+            </div>
           </div>
-          <button type="button" (click)="onToggleSettled(exp)" class="btn btn-outline btn-sm">
-            {{ exp.settled ? 'Offen' : 'Beglichen' }}
-          </button>
-          <button *ngIf="canDelete(exp)" type="button" (click)="onDeleteExpense(exp.id)" class="btn btn-ghost btn-sm text-danger">
-            Löschen
-          </button>
-        </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-4">
+              <label class="form-label" [for]="'editExpDate-' + exp.id">Datum</label>
+              <input [id]="'editExpDate-' + exp.id" type="date" [(ngModel)]="editDate" [name]="'editDate-' + exp.id" class="input-field" />
+            </div>
+            <div class="sm:col-span-8">
+              <label class="form-label" [for]="'editExpNotes-' + exp.id">Notiz (optional)</label>
+              <input [id]="'editExpNotes-' + exp.id" type="text" [(ngModel)]="editNotes" [name]="'editNotes-' + exp.id" placeholder="Notiz" class="input-field" />
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-muted mr-1">Aufteilen auf:</span>
+              <button
+                *ngFor="let m of members"
+                type="button"
+                (click)="toggleEditSplitMember(m.id)"
+                [class.chip-active]="isInEditSplit(m.id)"
+                class="chip">
+                {{ m.username }}
+              </button>
+              <button type="button" (click)="selectAllEditSplit()" class="text-xs text-brand-primary hover:underline ml-1">Alle</button>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span *ngIf="editCurrency === 'CZK' && editAmount" class="text-xs text-muted tabular-nums mr-1">
+                ≈ {{ editPreviewEur | number:'1.2-2' }} €
+              </span>
+              <button type="submit" [disabled]="!editTitle.trim() || !editAmount || editAmount <= 0 || editSaving" class="btn btn-primary btn-sm">
+                Speichern
+              </button>
+              <button type="button" (click)="cancelEditExpense()" class="btn btn-outline btn-sm">
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   </div>

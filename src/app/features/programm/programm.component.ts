@@ -13,6 +13,7 @@ import {
   GameType,
   Meal,
   Poll,
+  PollOption,
   Profile,
   Trip,
   VoteValue
@@ -47,23 +48,45 @@ export class ProgrammComponent implements OnInit, OnDestroy {
   newMealTitle = '';
   newMealNotes = '';
   ingredientDrafts: Record<string, string> = {};
+  editingMealId: string | null = null;
+  editMealTitle = '';
+  editMealNotes = '';
+  editMealDay = '';
+  editingIngredientId: string | null = null;
+  editIngredientTitle = '';
+  editIngredientQuantity = '';
 
   // Activities
   activityFilter: 'all' | ActivityStatus = 'all';
   newActivityTitle = '';
   newActivityCategory: ActivityCategory = 'daytrip';
   newActivityNotes = '';
+  editingActivityId: string | null = null;
+  editActivityTitle = '';
+  editActivityCategory: ActivityCategory = 'other';
+  editActivityStatus: ActivityStatus = 'idea';
+  editActivityDay = '';
+  editActivityNotes = '';
 
   // Polls
   newPollQuestion = '';
   newPollOptions: string[] = ['', ''];
   newPollMultiple = false;
+  editingPollId: string | null = null;
+  editPollQuestion = '';
+  editPollOptions: PollOption[] = [];
+  editPollMultiple = false;
 
   // Games (backed by bring_items where category === 'games')
   newGameTitle = '';
   newGameType: GameType = 'board';
   newGamePlayers = '';
   newGameNotes = '';
+  editingGameId: string | null = null;
+  editGameTitle = '';
+  editGameType: GameType = 'board';
+  editGamePlayers = '';
+  editGameNotes = '';
 
   activityCategoryLabels = ACTIVITY_CATEGORY_LABELS;
   activityStatusLabels = ACTIVITY_STATUS_LABELS;
@@ -160,8 +183,62 @@ export class ProgrammComponent implements OnInit, OnDestroy {
     this.ingredientDrafts[meal.id] = '';
   }
 
-  async onDeleteMeal(mealId: string): Promise<void> {
-    await this.plannerData.deleteMeal(mealId);
+  async onDeleteMeal(meal: Meal): Promise<void> {
+    if (!window.confirm(`Gericht „${meal.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteMeal(meal.id);
+  }
+
+  startEditMeal(meal: Meal): void {
+    this.editingMealId = meal.id;
+    this.editMealTitle = meal.title;
+    this.editMealNotes = meal.notes || '';
+    this.editMealDay = meal.planned_day || '';
+  }
+
+  cancelEditMeal(): void {
+    this.editingMealId = null;
+  }
+
+  async saveEditMeal(meal: Meal): Promise<void> {
+    if (!this.editMealTitle.trim()) return;
+    await this.plannerData.updateMeal(meal.id, {
+      title: this.editMealTitle.trim(),
+      notes: this.editMealNotes.trim(),
+      planned_day: this.editMealDay || null
+    });
+    this.editingMealId = null;
+  }
+
+  editingIngredientForMeal(mealId: string): BringItem | undefined {
+    if (!this.editingIngredientId) return undefined;
+    return this.ingredientsForMeal(mealId).find((i) => i.id === this.editingIngredientId);
+  }
+
+  startEditIngredient(ing: BringItem): void {
+    this.editingIngredientId = ing.id;
+    this.editIngredientTitle = ing.title;
+    this.editIngredientQuantity = ing.quantity || '';
+  }
+
+  cancelEditIngredient(): void {
+    this.editingIngredientId = null;
+  }
+
+  async saveEditIngredient(ing: BringItem): Promise<void> {
+    if (!this.editIngredientTitle.trim()) return;
+    await this.plannerData.updateBringItem(ing.id, {
+      title: this.editIngredientTitle.trim(),
+      quantity: this.editIngredientQuantity.trim()
+    });
+    this.editingIngredientId = null;
+  }
+
+  async onDeleteIngredient(ing: BringItem): Promise<void> {
+    if (!window.confirm(`Zutat „${ing.title}“ wirklich von der Mitbringliste löschen?`)) return;
+    await this.plannerData.deleteBringItem(ing.id);
+    if (this.editingIngredientId === ing.id) {
+      this.editingIngredientId = null;
+    }
   }
 
   // Activity actions
@@ -207,8 +284,35 @@ export class ProgrammComponent implements OnInit, OnDestroy {
     await this.plannerData.updateActivity(activity.id, { status });
   }
 
-  async onDeleteActivity(activityId: string): Promise<void> {
-    await this.plannerData.deleteActivity(activityId);
+  async onDeleteActivity(act: Activity): Promise<void> {
+    if (!window.confirm(`Aktivität „${act.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteActivity(act.id);
+  }
+
+  startEditActivity(act: Activity): void {
+    this.editingActivityId = act.id;
+    this.editActivityTitle = act.title;
+    this.editActivityCategory = act.category;
+    this.editActivityStatus = act.status;
+    this.editActivityDay = act.planned_day || '';
+    this.editActivityNotes = act.notes || '';
+  }
+
+  cancelEditActivity(): void {
+    this.editingActivityId = null;
+  }
+
+  async saveEditActivity(act: Activity): Promise<void> {
+    if (!this.editActivityTitle.trim()) return;
+    const nextDay = this.editActivityDay || null;
+    await this.plannerData.updateActivity(act.id, {
+      title: this.editActivityTitle.trim(),
+      category: this.editActivityCategory,
+      status: this.editActivityStatus,
+      planned_day: nextDay,
+      notes: this.editActivityNotes.trim()
+    });
+    this.editingActivityId = null;
   }
 
   // Polls actions
@@ -284,8 +388,55 @@ export class ProgrammComponent implements OnInit, OnDestroy {
     await this.plannerData.togglePollClosed(poll);
   }
 
-  async onDeletePoll(pollId: string): Promise<void> {
-    await this.plannerData.deletePoll(pollId);
+  async onDeletePoll(poll: Poll): Promise<void> {
+    if (!window.confirm(`Umfrage „${poll.question}“ wirklich löschen?`)) return;
+    await this.plannerData.deletePoll(poll.id);
+  }
+
+  startEditPoll(poll: Poll): void {
+    this.editingPollId = poll.id;
+    this.editPollQuestion = poll.question;
+    this.editPollOptions = (poll.options || []).map((o) => ({ ...o }));
+    while (this.editPollOptions.length < 2) {
+      this.editPollOptions.push({ id: `opt_${Date.now()}_${this.editPollOptions.length}`, label: '' });
+    }
+    this.editPollMultiple = poll.multiple_choice;
+  }
+
+  cancelEditPoll(): void {
+    this.editingPollId = null;
+  }
+
+  addEditPollOption(): void {
+    if (this.editPollOptions.length < 8) {
+      this.editPollOptions.push({
+        id: `opt_${Date.now()}_${this.editPollOptions.length}`,
+        label: ''
+      });
+    }
+  }
+
+  removeEditPollOption(idx: number): void {
+    if (this.editPollOptions.length > 2) {
+      this.editPollOptions.splice(idx, 1);
+    }
+  }
+
+  get canSavePollEdit(): boolean {
+    return (
+      this.editPollQuestion.trim().length > 0 &&
+      this.editPollOptions.filter((o) => o.label.trim().length > 0).length >= 2
+    );
+  }
+
+  async saveEditPoll(poll: Poll): Promise<void> {
+    if (!this.canSavePollEdit) return;
+    await this.plannerData.updatePoll(poll.id, {
+      question: this.editPollQuestion,
+      options: this.editPollOptions,
+      multiple_choice: this.editPollMultiple
+    });
+    this.editingPollId = null;
   }
 
   // Games actions (synced with bring_items)
@@ -307,8 +458,32 @@ export class ProgrammComponent implements OnInit, OnDestroy {
     await this.plannerData.toggleClaimBringItem(item);
   }
 
-  async onDeleteGame(id: string): Promise<void> {
-    await this.plannerData.deleteBringItem(id);
+  async onDeleteGame(game: BringItem): Promise<void> {
+    if (!window.confirm(`Spiel „${game.title}“ wirklich löschen?`)) return;
+    await this.plannerData.deleteBringItem(game.id);
+  }
+
+  startEditGame(game: BringItem): void {
+    this.editingGameId = game.id;
+    this.editGameTitle = game.title;
+    this.editGameType = game.game_type || 'board';
+    this.editGamePlayers = game.game_players || '';
+    this.editGameNotes = game.notes || '';
+  }
+
+  cancelEditGame(): void {
+    this.editingGameId = null;
+  }
+
+  async saveEditGame(game: BringItem): Promise<void> {
+    if (!this.editGameTitle.trim()) return;
+    await this.plannerData.updateBringItem(game.id, {
+      title: this.editGameTitle.trim(),
+      game_type: this.editGameType,
+      game_players: this.editGamePlayers.trim(),
+      notes: this.editGameNotes.trim()
+    });
+    this.editingGameId = null;
   }
 
   gameAssigneeLabel(item: BringItem): string {

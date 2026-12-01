@@ -196,7 +196,7 @@
         </div>
         <div>
           <label class="form-label" for="tripRate">Umrechnungskurs (1 EUR = X CZK)</label>
-          <input id="tripRate" type="number" step="0.1" [(ngModel)]="tripCzkRate" name="tripCzkRate" class="input-field tabular-nums" />
+          <input id="tripRate" type="number" inputmode="decimal" step="0.1" [(ngModel)]="tripCzkRate" name="tripCzkRate" class="input-field tabular-nums" />
         </div>
       </div>
 
@@ -264,8 +264,8 @@
             </div>
           </div>
 
-          <div *ngIf="resetPwUserId === p.id" class="flex items-center gap-2 pl-9">
-            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field !min-h-[32px] !py-1 !text-xs flex-1" />
+          <div *ngIf="resetPwUserId === p.id" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:pl-9">
+            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field !min-h-[32px] !py-1 sm:!text-xs flex-1" />
             <button type="button" (click)="onResetUserPassword(p)" class="btn btn-primary btn-sm">Speichern</button>
           </div>
         </div>

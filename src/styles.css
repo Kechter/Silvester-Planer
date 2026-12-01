@@ -178,6 +178,14 @@
            focus:ring-1 focus:ring-brand-primary/30;
   }
 
+  @media (max-width: 639px) {
+    .input-field,
+    .select-field,
+    .textarea-field {
+      font-size: 16px !important;
+    }
+  }
+
   .chip {
     @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium
            border border-border bg-surface text-muted transition-colors cursor-pointer;

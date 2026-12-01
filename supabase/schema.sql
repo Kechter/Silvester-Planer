@@ -693,7 +693,8 @@ declare
 begin
   foreach tbl in array array[
     'profiles', 'trips', 'trip_members', 'meals', 'bring_items',
-    'activities', 'cars', 'questions', 'expenses', 'comments'
+    'activities', 'cars', 'questions', 'expenses', 'comments',
+    'polls', 'trip_photos'
   ] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
@@ -875,6 +876,8 @@ drop policy if exists "trip_photos_select" on public.trip_photos;
 create policy "trip_photos_select" on public.trip_photos for select to authenticated using (public.is_trip_member(trip_id));
 drop policy if exists "trip_photos_insert" on public.trip_photos;
 create policy "trip_photos_insert" on public.trip_photos for insert to authenticated with check (public.is_trip_member(trip_id));
+drop policy if exists "trip_photos_update" on public.trip_photos;
+create policy "trip_photos_update" on public.trip_photos for update to authenticated using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
 drop policy if exists "trip_photos_delete" on public.trip_photos;
 create policy "trip_photos_delete" on public.trip_photos for delete to authenticated using (public.is_trip_member(trip_id) and (uploaded_by = (select auth.uid()) or uploaded_by is null or public.is_trip_admin(trip_id)));
 

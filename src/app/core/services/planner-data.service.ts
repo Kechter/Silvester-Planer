@@ -46,16 +46,32 @@ export class PlannerDataService implements OnDestroy {
   readonly polls$ = new BehaviorSubject<Poll[]>([]);
   readonly tripPhotos$ = new BehaviorSubject<TripPhoto[]>([]);
   readonly loading$ = new BehaviorSubject<boolean>(false);
+  readonly error$ = new BehaviorSubject<string | null>(null);
 
   private activeTripSub?: Subscription;
   private realtimeChannel: RealtimeChannel | null = null;
   private currentTripId: string | null = null;
+  private lastRefreshAt = 0;
+  private errorTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly onVisibilityChange = (): void => {
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      this.currentTripId &&
+      Date.now() - this.lastRefreshAt > 15_000
+    ) {
+      void this.refreshAll(this.currentTripId);
+    }
+  };
 
   constructor(
     private readonly supabaseClient: SupabaseClientService,
     private readonly authService: AuthService,
     private readonly tripService: TripService
   ) {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
     this.activeTripSub = combineLatest([
       this.authService.currentUser$,
       this.tripService.activeTrip$
@@ -77,6 +93,38 @@ export class PlannerDataService implements OnDestroy {
   ngOnDestroy(): void {
     this.activeTripSub?.unsubscribe();
     this.teardownRealtime();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    if (this.errorTimer) {
+      clearTimeout(this.errorTimer);
+    }
+  }
+
+  clearError(): void {
+    this.error$.next(null);
+    if (this.errorTimer) {
+      clearTimeout(this.errorTimer);
+      this.errorTimer = null;
+    }
+  }
+
+  private reportError(actionLabel: string, error: any): void {
+    const raw = String(error?.message || error || '');
+    const isOffline =
+      (typeof navigator !== 'undefined' && !navigator.onLine) ||
+      /failed to fetch|networkerror|load failed/i.test(raw);
+    const msg = isOffline
+      ? `${actionLabel} fehlgeschlagen: Keine Internetverbindung.`
+      : `${actionLabel} fehlgeschlagen${raw ? `: ${raw}` : '.'}`;
+    this.error$.next(msg);
+    if (this.errorTimer) {
+      clearTimeout(this.errorTimer);
+    }
+    this.errorTimer = setTimeout(() => {
+      this.error$.next(null);
+      this.errorTimer = null;
+    }, 6000);
   }
 
   private clearData(): void {
@@ -134,6 +182,9 @@ export class PlannerDataService implements OnDestroy {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, () => {
         void this.tripService.loadMembersForTrip(tripId);
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, () => {
+        void this.tripService.loadTrips();
+      })
       .subscribe();
   }
 
@@ -146,6 +197,7 @@ export class PlannerDataService implements OnDestroy {
 
   async refreshAll(tripId: string | null = this.currentTripId): Promise<void> {
     if (!tripId) return;
+    this.lastRefreshAt = Date.now();
     this.loading$.next(true);
     try {
       await Promise.all([
@@ -312,7 +364,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('meals').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('meals').insert(payload);
+    if (error) {
+      this.reportError('Gericht speichern', error);
+      return;
+    }
     await this.loadMeals(tripId);
   }
 
@@ -331,7 +387,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('meals').update(updates).eq('id', mealId);
+    const { error } = await this.supabaseClient.client!.from('meals').update(updates).eq('id', mealId);
+    if (error) {
+      this.reportError('Gericht aktualisieren', error);
+      return;
+    }
     await this.loadMeals(tripId);
   }
 
@@ -353,7 +413,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('meals').delete().eq('id', mealId);
+    const { error } = await this.supabaseClient.client!.from('meals').delete().eq('id', mealId);
+    if (error) {
+      this.reportError('Gericht löschen', error);
+      return;
+    }
     await this.loadMeals(tripId);
   }
 
@@ -408,7 +472,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('bring_items').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('bring_items').insert(payload);
+    if (error) {
+      this.reportError('Eintrag speichern', error);
+      return;
+    }
     await this.loadBringItems(tripId);
   }
 
@@ -444,7 +512,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('bring_items').update(updates).eq('id', itemId);
+    const { error } = await this.supabaseClient.client!.from('bring_items').update(updates).eq('id', itemId);
+    if (error) {
+      this.reportError('Eintrag aktualisieren', error);
+      return;
+    }
     await this.loadBringItems(tripId);
   }
 
@@ -497,7 +569,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('bring_items').delete().eq('id', itemId);
+    const { error } = await this.supabaseClient.client!.from('bring_items').delete().eq('id', itemId);
+    if (error) {
+      this.reportError('Eintrag löschen', error);
+      return;
+    }
     await this.loadBringItems(tripId);
   }
 
@@ -529,7 +605,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('personal_packing_items').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('personal_packing_items').insert(payload);
+    if (error) {
+      this.reportError('Packpunkt speichern', error);
+      return;
+    }
     await this.loadPersonalPacking(tripId);
   }
 
@@ -566,7 +646,54 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('personal_packing_items').insert(toInsert);
+    const { error } = await this.supabaseClient.client!.from('personal_packing_items').insert(toInsert);
+    if (error) {
+      this.reportError('Standard-Packliste laden', error);
+      return;
+    }
+    await this.loadPersonalPacking(tripId);
+  }
+
+  async updatePersonalPackingItem(
+    itemId: string,
+    updates: Partial<Pick<PersonalPackingItem, 'title' | 'category' | 'checked'>>
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    const cleanUpdates: Partial<Pick<PersonalPackingItem, 'title' | 'category' | 'checked'>> = {};
+    if (updates.title !== undefined) {
+      const trimmed = updates.title.trim();
+      if (!trimmed) return;
+      cleanUpdates.title = trimmed;
+    }
+    if (updates.category !== undefined) {
+      cleanUpdates.category = updates.category.trim() || 'Allgemein';
+    }
+    if (updates.checked !== undefined) {
+      cleanUpdates.checked = updates.checked;
+    }
+    if (Object.keys(cleanUpdates).length === 0) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.personalPackingItems.findIndex((p) => p.id === itemId);
+      if (idx >= 0) {
+        state.personalPackingItems[idx] = { ...state.personalPackingItems[idx], ...cleanUpdates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadPersonalPacking(tripId);
+      }
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!
+      .from('personal_packing_items')
+      .update(cleanUpdates)
+      .eq('id', itemId);
+    if (error) {
+      this.reportError('Packpunkt aktualisieren', error);
+      return;
+    }
     await this.loadPersonalPacking(tripId);
   }
 
@@ -588,10 +715,14 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!
+    const { error } = await this.supabaseClient.client!
       .from('personal_packing_items')
       .update({ checked: !item.checked })
       .eq('id', item.id);
+    if (error) {
+      this.reportError('Packpunkt aktualisieren', error);
+      return;
+    }
     await this.loadPersonalPacking(tripId);
   }
 
@@ -607,7 +738,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('personal_packing_items').delete().eq('id', itemId);
+    const { error } = await this.supabaseClient.client!.from('personal_packing_items').delete().eq('id', itemId);
+    if (error) {
+      this.reportError('Packpunkt löschen', error);
+      return;
+    }
     await this.loadPersonalPacking(tripId);
   }
 
@@ -644,7 +779,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('activities').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('activities').insert(payload);
+    if (error) {
+      this.reportError('Aktivität speichern', error);
+      return;
+    }
     await this.loadActivities(tripId);
   }
 
@@ -666,7 +805,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('activities').update(updates).eq('id', activityId);
+    const { error } = await this.supabaseClient.client!.from('activities').update(updates).eq('id', activityId);
+    if (error) {
+      this.reportError('Aktivität aktualisieren', error);
+      return;
+    }
     await this.loadActivities(tripId);
   }
 
@@ -695,10 +838,14 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.rpc('vote_activity', {
+    const { error } = await this.supabaseClient.client!.rpc('vote_activity', {
       p_activity_id: activity.id,
       p_vote: nextVote
     });
+    if (error) {
+      this.reportError('Abstimmung speichern', error);
+      return;
+    }
     await this.loadActivities(tripId);
   }
 
@@ -714,7 +861,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('activities').delete().eq('id', activityId);
+    const { error } = await this.supabaseClient.client!.from('activities').delete().eq('id', activityId);
+    if (error) {
+      this.reportError('Aktivität löschen', error);
+      return;
+    }
     await this.loadActivities(tripId);
   }
 
@@ -752,7 +903,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('cars').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('cars').insert(payload);
+    if (error) {
+      this.reportError('Auto speichern', error);
+      return;
+    }
     await this.loadCars(tripId);
   }
 
@@ -763,18 +918,39 @@ export class PlannerDataService implements OnDestroy {
     const tripId = this.currentTripId;
     if (!tripId) return;
 
+    const cleanUpdates: Partial<Pick<Car, 'driver_label' | 'seats_total' | 'departure_info' | 'trunk_notes'>> = {};
+    if (updates.driver_label !== undefined) {
+      const trimmed = updates.driver_label.trim();
+      if (!trimmed) return;
+      cleanUpdates.driver_label = trimmed;
+    }
+    if (updates.seats_total !== undefined) {
+      cleanUpdates.seats_total = Math.max(1, Math.min(12, Number(updates.seats_total) || 5));
+    }
+    if (updates.departure_info !== undefined) {
+      cleanUpdates.departure_info = updates.departure_info.trim();
+    }
+    if (updates.trunk_notes !== undefined) {
+      cleanUpdates.trunk_notes = updates.trunk_notes.trim();
+    }
+    if (Object.keys(cleanUpdates).length === 0) return;
+
     if (this.supabaseClient.isDemoMode) {
       const state = this.supabaseClient.getDemoState();
       const idx = state.cars.findIndex((c) => c.id === carId);
       if (idx >= 0) {
-        state.cars[idx] = { ...state.cars[idx], ...updates };
+        state.cars[idx] = { ...state.cars[idx], ...cleanUpdates };
         this.supabaseClient.saveDemoState(state);
         await this.loadCars(tripId);
       }
       return;
     }
 
-    await this.supabaseClient.client!.from('cars').update(updates).eq('id', carId);
+    const { error } = await this.supabaseClient.client!.from('cars').update(cleanUpdates).eq('id', carId);
+    if (error) {
+      this.reportError('Auto aktualisieren', error);
+      return;
+    }
     await this.loadCars(tripId);
   }
 
@@ -826,7 +1002,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('cars').delete().eq('id', carId);
+    const { error } = await this.supabaseClient.client!.from('cars').delete().eq('id', carId);
+    if (error) {
+      this.reportError('Auto löschen', error);
+      return;
+    }
     await this.loadCars(tripId);
   }
 
@@ -868,7 +1048,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('questions').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('questions').insert(payload);
+    if (error) {
+      this.reportError('Frage speichern', error);
+      return;
+    }
     await this.loadQuestions(tripId);
   }
 
@@ -894,7 +1078,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('questions').update(withTime).eq('id', questionId);
+    const { error } = await this.supabaseClient.client!.from('questions').update(withTime).eq('id', questionId);
+    if (error) {
+      this.reportError('Frage aktualisieren', error);
+      return;
+    }
     await this.loadQuestions(tripId);
   }
 
@@ -910,7 +1098,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('questions').delete().eq('id', questionId);
+    const { error } = await this.supabaseClient.client!.from('questions').delete().eq('id', questionId);
+    if (error) {
+      this.reportError('Frage löschen', error);
+      return;
+    }
     await this.loadQuestions(tripId);
   }
 
@@ -957,7 +1149,72 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('expenses').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('expenses').insert(payload);
+    if (error) {
+      this.reportError('Ausgabe speichern', error);
+      return;
+    }
+    await this.loadExpenses(tripId);
+  }
+
+  async updateExpense(
+    expenseId: string,
+    input: {
+      title: string;
+      original_amount: number;
+      currency: Currency;
+      paid_by: string | null;
+      paid_by_label?: string;
+      split_between: string[];
+      expense_date: string;
+      notes?: string;
+    }
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    const trip = this.tripService.activeTrip;
+    if (
+      !tripId ||
+      !trip ||
+      !input.title.trim() ||
+      !Number.isFinite(input.original_amount) ||
+      input.original_amount <= 0
+    ) {
+      return;
+    }
+
+    const amountEur = convertToEur(input.original_amount, input.currency, trip.czk_rate || 25);
+    const paidByLabel = input.paid_by
+      ? this.tripService.getMemberName(input.paid_by, input.paid_by_label || '')
+      : (input.paid_by_label || '').trim();
+
+    const cleanUpdates = {
+      title: input.title.trim(),
+      original_amount: input.original_amount,
+      currency: input.currency,
+      amount_eur: amountEur,
+      paid_by: input.paid_by || null,
+      paid_by_label: paidByLabel,
+      split_between: input.split_between,
+      expense_date: input.expense_date || new Date().toISOString().slice(0, 10),
+      notes: (input.notes || '').trim()
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.expenses.findIndex((e) => e.id === expenseId);
+      if (idx >= 0) {
+        state.expenses[idx] = { ...state.expenses[idx], ...cleanUpdates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadExpenses(tripId);
+      }
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!.from('expenses').update(cleanUpdates).eq('id', expenseId);
+    if (error) {
+      this.reportError('Ausgabe aktualisieren', error);
+      return;
+    }
     await this.loadExpenses(tripId);
   }
 
@@ -976,10 +1233,14 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!
+    const { error } = await this.supabaseClient.client!
       .from('expenses')
       .update({ settled: !expense.settled })
       .eq('id', expense.id);
+    if (error) {
+      this.reportError('Status aktualisieren', error);
+      return;
+    }
     await this.loadExpenses(tripId);
   }
 
@@ -995,7 +1256,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('expenses').delete().eq('id', expenseId);
+    const { error } = await this.supabaseClient.client!.from('expenses').delete().eq('id', expenseId);
+    if (error) {
+      this.reportError('Ausgabe löschen', error);
+      return;
+    }
     await this.loadExpenses(tripId);
   }
 
@@ -1034,7 +1299,35 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('comments').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('comments').insert(payload);
+    if (error) {
+      this.reportError('Kommentar senden', error);
+      return;
+    }
+    await this.loadComments(tripId);
+  }
+
+  async updateComment(commentId: string, body: string): Promise<void> {
+    const tripId = this.currentTripId;
+    const trimmed = body.trim();
+    if (!tripId || !trimmed) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.comments.findIndex((c) => c.id === commentId);
+      if (idx >= 0) {
+        state.comments[idx] = { ...state.comments[idx], body: trimmed };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadComments(tripId);
+      }
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!.from('comments').update({ body: trimmed }).eq('id', commentId);
+    if (error) {
+      this.reportError('Kommentar bearbeiten', error);
+      return;
+    }
     await this.loadComments(tripId);
   }
 
@@ -1050,7 +1343,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('comments').delete().eq('id', commentId);
+    const { error } = await this.supabaseClient.client!.from('comments').delete().eq('id', commentId);
+    if (error) {
+      this.reportError('Kommentar löschen', error);
+      return;
+    }
     await this.loadComments(tripId);
   }
 
@@ -1100,7 +1397,73 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('polls').insert(payload);
+    const { error } = await this.supabaseClient.client!.from('polls').insert(payload);
+    if (error) {
+      this.reportError('Umfrage erstellen', error);
+      return;
+    }
+    await this.loadPolls(tripId);
+  }
+
+  async updatePoll(
+    pollId: string,
+    input: { question: string; options: PollOption[]; multiple_choice: boolean }
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    const cleanOptions: PollOption[] = input.options
+      .map((opt, idx) => ({
+        id: opt.id?.trim() || `opt_${Date.now()}_${idx}`,
+        label: opt.label.trim()
+      }))
+      .filter((opt) => opt.label.length > 0);
+
+    if (!tripId || !input.question.trim() || cleanOptions.length < 2) return;
+
+    const validOptionIds = new Set(cleanOptions.map((o) => o.id));
+    const sanitizeVotes = (rawVotes: Record<string, string[]> | undefined): Record<string, string[]> => {
+      const next: Record<string, string[]> = {};
+      for (const [uid, picks] of Object.entries(rawVotes || {})) {
+        if (!Array.isArray(picks)) continue;
+        const filtered = picks.filter((id) => validOptionIds.has(id));
+        next[uid] = input.multiple_choice ? filtered : filtered.slice(0, 1);
+      }
+      return next;
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = (state.polls || []).findIndex((p) => p.id === pollId);
+      if (idx >= 0) {
+        const current = state.polls[idx];
+        state.polls[idx] = {
+          ...current,
+          question: input.question.trim(),
+          options: cleanOptions,
+          multiple_choice: input.multiple_choice,
+          votes: sanitizeVotes(current.votes)
+        };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadPolls(tripId);
+      }
+      return;
+    }
+
+    const existing = this.polls$.value.find((p) => p.id === pollId);
+    const sanitizedVotes = sanitizeVotes(existing?.votes);
+
+    const { error } = await this.supabaseClient.client!
+      .from('polls')
+      .update({
+        question: input.question.trim(),
+        options: cleanOptions,
+        multiple_choice: input.multiple_choice,
+        votes: sanitizedVotes
+      })
+      .eq('id', pollId);
+    if (error) {
+      this.reportError('Umfrage aktualisieren', error);
+      return;
+    }
     await this.loadPolls(tripId);
   }
 
@@ -1128,10 +1491,14 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.rpc('vote_poll', {
+    const { error } = await this.supabaseClient.client!.rpc('vote_poll', {
       p_poll_id: poll.id,
       p_option_id: optionId
     });
+    if (error) {
+      this.reportError('Stimme speichern', error);
+      return;
+    }
     await this.loadPolls(tripId);
   }
 
@@ -1150,7 +1517,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('polls').update({ closed: !poll.closed }).eq('id', poll.id);
+    const { error } = await this.supabaseClient.client!.from('polls').update({ closed: !poll.closed }).eq('id', poll.id);
+    if (error) {
+      this.reportError('Umfrage-Status ändern', error);
+      return;
+    }
     await this.loadPolls(tripId);
   }
 
@@ -1166,7 +1537,11 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
 
-    await this.supabaseClient.client!.from('polls').delete().eq('id', pollId);
+    const { error } = await this.supabaseClient.client!.from('polls').delete().eq('id', pollId);
+    if (error) {
+      this.reportError('Umfrage löschen', error);
+      return;
+    }
     await this.loadPolls(tripId);
   }
 
@@ -1247,6 +1622,41 @@ export class PlannerDataService implements OnDestroy {
     }
   }
 
+  async updateTripPhoto(
+    photoId: string,
+    updates: Partial<Pick<TripPhoto, 'caption' | 'category'>>
+  ): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    const cleanUpdates: Partial<Pick<TripPhoto, 'caption' | 'category'>> = {};
+    if (updates.caption !== undefined) {
+      cleanUpdates.caption = updates.caption.trim();
+    }
+    if (updates.category !== undefined) {
+      cleanUpdates.category = updates.category;
+    }
+    if (Object.keys(cleanUpdates).length === 0) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = (state.tripPhotos || []).findIndex((p) => p.id === photoId);
+      if (idx >= 0) {
+        state.tripPhotos[idx] = { ...state.tripPhotos[idx], ...cleanUpdates };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadTripPhotos(tripId);
+      }
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!.from('trip_photos').update(cleanUpdates).eq('id', photoId);
+    if (error) {
+      this.reportError('Foto aktualisieren', error);
+      return;
+    }
+    await this.loadTripPhotos(tripId);
+  }
+
   async deleteTripPhoto(photo: TripPhoto): Promise<void> {
     const tripId = this.currentTripId;
     if (!tripId) return;
@@ -1262,7 +1672,11 @@ export class PlannerDataService implements OnDestroy {
     if (photo.storage_path) {
       await this.supabaseClient.client!.storage.from('trip-media').remove([photo.storage_path]);
     }
-    await this.supabaseClient.client!.from('trip_photos').delete().eq('id', photo.id);
+    const { error } = await this.supabaseClient.client!.from('trip_photos').delete().eq('id', photo.id);
+    if (error) {
+      this.reportError('Foto löschen', error);
+      return;
+    }
     await this.loadTripPhotos(tripId);
   }
 }

@@ -35,6 +35,10 @@ export class ThemeService {
       } else {
         document.documentElement.removeAttribute('data-theme');
       }
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', theme === 'dark' ? '#191917' : '#234236');
+      }
     }
   }
 }

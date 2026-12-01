@@ -325,6 +325,13 @@ export class ProfilComponent implements OnInit, OnDestroy {
   }
 
   async onDeleteUser(profile: Profile): Promise<void> {
+    if (
+      !window.confirm(
+        `Account „${profile.username}“ (${profile.email}) wirklich dauerhaft löschen?`
+      )
+    ) {
+      return;
+    }
     this.adminMsg = '';
     this.adminError = '';
     const res = await this.adminService.deleteUser(profile.id);

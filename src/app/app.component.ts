@@ -23,12 +23,21 @@ export class AppComponent implements OnInit, OnDestroy {
   activeTrip: Trip | null = null;
   isLoginPage = false;
   updateAvailable = false;
+  isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  dataError: string | null = null;
 
   private authSub?: Subscription;
   private tripSub?: Subscription;
   private recoverySub?: Subscription;
   private routerSub?: Subscription;
   private swUpdateSub?: Subscription;
+  private errorSub?: Subscription;
+  private readonly onOnline = (): void => {
+    this.isOnline = true;
+  };
+  private readonly onOffline = (): void => {
+    this.isOnline = false;
+  };
 
   constructor(
     public readonly authService: AuthService,
@@ -42,6 +51,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     void this.plannerData;
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('offline', this.onOffline);
+    }
+
+    this.errorSub = this.plannerData.error$.subscribe((msg) => {
+      this.dataError = msg;
+    });
 
     this.authSub = this.authService.currentUser$.subscribe((user) => {
       this.currentUser = user;
@@ -79,6 +97,15 @@ export class AppComponent implements OnInit, OnDestroy {
     this.recoverySub?.unsubscribe();
     this.routerSub?.unsubscribe();
     this.swUpdateSub?.unsubscribe();
+    this.errorSub?.unsubscribe();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('offline', this.onOffline);
+    }
+  }
+
+  dismissDataError(): void {
+    this.plannerData.clearError();
   }
 
   private checkCurrentRoute(url: string): void {
