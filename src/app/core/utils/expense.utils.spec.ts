@@ -1,5 +1,5 @@
 import { Expense, Profile } from '../models/planner.models';
-import { calculateSettlements, convertToEur } from './expense.utils';
+import { buildExpensesCsv, calculateSettlements, convertToEur } from './expense.utils';
 
 describe('expense.utils', () => {
   const members: Profile[] = [
@@ -122,5 +122,31 @@ describe('expense.utils', () => {
     const totalNet = single.balances.reduce((acc, b) => acc + Math.round(b.netEur * 100), 0);
     expect(totalShares).toBe(1000);
     expect(totalNet).toBe(0);
+  });
+
+  it('builds a UTF-8 BOM semicolon CSV with expenses and settlement transfers', () => {
+    const expenses: Expense[] = [
+      {
+        id: 'e1',
+        trip_id: 't1',
+        title: 'Einkauf; Raclette',
+        original_amount: 90,
+        currency: 'EUR',
+        amount_eur: 90,
+        paid_by: 'u1',
+        paid_by_label: 'Jonathan',
+        split_between: ['u1', 'u2', 'u3'],
+        expense_date: '2026-12-30',
+        settled: false,
+        notes: 'Käse & Brot',
+        created_by: 'u1'
+      }
+    ];
+    const summary = calculateSettlements(expenses, members);
+    const csv = buildExpensesCsv(expenses, members, summary);
+    expect(csv.startsWith('\uFEFFDatum;Titel;')).toBeTrue();
+    expect(csv).toContain('"Einkauf; Raclette"');
+    expect(csv).toContain('90,00;Jonathan');
+    expect(csv).toContain('Paul;Jonathan;30,00');
   });
 });

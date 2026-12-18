@@ -4,6 +4,13 @@
       <h1 class="page-title">Kosten</h1>
       <p class="page-subtitle">Gemeinsame Ausgaben in EUR oder CZK erfassen und ausgleichen (Kurs: 1 EUR ≈ {{ czkRate }} CZK)</p>
     </div>
+    <button
+      *ngIf="expenses.length > 0"
+      type="button"
+      (click)="onExportCsv()"
+      class="btn btn-secondary shrink-0">
+      CSV exportieren
+    </button>
   </div>
 
   <!-- Add Expense -->

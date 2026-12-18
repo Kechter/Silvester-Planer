@@ -147,3 +147,61 @@ export function calculateSettlements(
     transfers
   };
 }
+
+function escapeCsvCell(value: string | number | boolean | null | undefined): string {
+  const str = String(value ?? '');
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Generates an Excel-friendly (UTF-8 BOM + semicolon-separated) CSV report
+ * containing all expenses and the computed settlement transfers.
+ */
+export function buildExpensesCsv(
+  expenses: Expense[],
+  members: Profile[],
+  summary: SettlementSummary
+): string {
+  const nameById = new Map(members.map((m) => [m.id, m.username]));
+  const lines: string[] = [
+    'Datum;Titel;Originalbetrag;Währung;Betrag (EUR);Bezahlt von;Aufgeteilt auf;Beglichen;Notizen'
+  ];
+
+  for (const exp of expenses) {
+    const payer = (exp.paid_by ? nameById.get(exp.paid_by) : null) || exp.paid_by_label || '';
+    const splitNames = (exp.split_between || [])
+      .map((id) => nameById.get(id) || id)
+      .join(', ');
+    lines.push(
+      [
+        exp.expense_date,
+        exp.title,
+        exp.original_amount.toFixed(2).replace('.', ','),
+        exp.currency,
+        exp.amount_eur.toFixed(2).replace('.', ','),
+        payer,
+        splitNames,
+        exp.settled ? 'Ja' : 'Nein',
+        exp.notes || ''
+      ]
+        .map(escapeCsvCell)
+        .join(';')
+    );
+  }
+
+  lines.push('');
+  lines.push('Ausgleichszahlungen (Offene Ausgaben)');
+  lines.push('Von;An;Betrag (EUR)');
+  for (const t of summary.transfers) {
+    lines.push(
+      [t.fromName, t.toName, t.amountEur.toFixed(2).replace('.', ',')]
+        .map(escapeCsvCell)
+        .join(';')
+    );
+  }
+
+  return `\uFEFF${lines.join('\r\n')}`;
+}

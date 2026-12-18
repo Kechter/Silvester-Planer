@@ -8,6 +8,7 @@ import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
 import { formatDateDe } from 'src/app/core/utils/date.utils';
 import {
+  buildExpensesCsv,
   calculateSettlements,
   convertToEur,
   SettlementSummary
@@ -79,6 +80,20 @@ export class KostenComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.sub?.unsubscribe();
+  }
+
+  onExportCsv(): void {
+    if (this.expenses.length === 0) return;
+    const csv = buildExpensesCsv(this.expenses, this.members, this.summary);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `silvester-kosten-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   }
 
   get czkRate(): number {
