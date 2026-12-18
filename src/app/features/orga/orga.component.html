@@ -45,7 +45,7 @@
               </app-avatar>
               <div class="min-w-0">
                 <h2 class="text-base font-semibold text-main truncate">Auto {{ car.driver_label }}</h2>
-                <p class="text-xs text-muted truncate">{{ car.departure_info || 'Abfahrtszeit noch offen' }}</p>
+                <p class="text-xs text-muted break-words">{{ car.departure_info || 'Abfahrtszeit noch offen' }}</p>
               </div>
             </div>
             <span class="badge badge-neutral tabular-nums shrink-0">
@@ -53,7 +53,7 @@
             </span>
           </div>
 
-          <p *ngIf="car.trunk_notes" class="text-xs text-muted">
+          <p *ngIf="car.trunk_notes" class="text-xs text-muted whitespace-pre-line break-words">
             Gepäck: {{ car.trunk_notes }}
           </p>
 
@@ -120,12 +120,12 @@
             [name]="'editCarDeparture-' + car.id"
             placeholder="Abfahrt (z. B. 30.12. 09:00)"
             class="input-field" />
-          <input
-            type="text"
+          <textarea
+            rows="2"
             [(ngModel)]="editCarTrunkNotes"
             [name]="'editCarTrunk-' + car.id"
             placeholder="Kofferraum / Notiz (optional)"
-            class="input-field" />
+            class="textarea-field"></textarea>
           <div class="flex items-center gap-2">
             <button type="submit" [disabled]="!editCarDriverLabel.trim()" class="btn btn-primary btn-sm">Speichern</button>
             <button type="button" (click)="cancelEditCar()" class="btn btn-outline btn-sm">Abbrechen</button>
@@ -155,14 +155,14 @@
       <div *ngFor="let q of filteredQuestions" class="card space-y-2.5">
         <ng-container *ngIf="editingQuestionId !== q.id">
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-base font-semibold text-main">{{ q.title }}</h2>
                 <span class="badge" [ngClass]="q.status === 'resolved' ? 'badge-success' : 'badge-warning'">
                   {{ q.status === 'resolved' ? 'Geklärt' : 'Offen' }}
                 </span>
               </div>
-              <p *ngIf="q.details" class="text-xs text-muted mt-0.5">{{ q.details }}</p>
+              <p *ngIf="q.details" class="text-xs text-muted mt-0.5 whitespace-pre-line break-words leading-relaxed">{{ q.details }}</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -190,17 +190,42 @@
             </div>
           </div>
 
-          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-            <input
-              type="text"
+          <!-- Answer Display (always readable, collapsible if long) -->
+          <div *ngIf="q.answer && answeringQuestionId !== q.id" class="px-3 py-2.5 rounded-input bg-surface-alt/60 border border-border text-xs text-main space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-muted">Antwort / Stand</span>
+              <button type="button" (click)="startAnswer(q)" class="text-brand-primary hover:underline font-medium">
+                Antwort ändern
+              </button>
+            </div>
+            <p class="whitespace-pre-line break-words leading-relaxed" [class.line-clamp-4]="isLongText(q.answer) && !isAnswerExpanded(q.id)">{{ q.answer }}</p>
+            <button
+              *ngIf="isLongText(q.answer)"
+              type="button"
+              (click)="toggleAnswerExpanded(q.id)"
+              class="text-brand-primary hover:underline font-medium">
+              {{ isAnswerExpanded(q.id) ? 'Weniger anzeigen' : 'Mehr anzeigen' }}
+            </button>
+          </div>
+
+          <div *ngIf="!q.answer && answeringQuestionId !== q.id" class="pt-0.5">
+            <button type="button" (click)="startAnswer(q)" class="btn btn-outline btn-sm">
+              + Antwort / Ergebnis festhalten
+            </button>
+          </div>
+
+          <form *ngIf="answeringQuestionId === q.id" (ngSubmit)="onSaveAnswer(q)" class="space-y-2 pt-1">
+            <textarea
+              rows="3"
               [(ngModel)]="answerDrafts[q.id]"
               [name]="'ans-' + q.id"
               placeholder="Antwort / Ergebnis festhalten..."
-              class="input-field !min-h-[34px] !py-1 sm:!text-xs flex-1" />
-            <button type="button" (click)="onSaveAnswer(q)" class="btn btn-outline btn-sm shrink-0">
-              Antwort speichern
-            </button>
-          </div>
+              class="textarea-field sm:!text-xs"></textarea>
+            <div class="flex items-center gap-2">
+              <button type="submit" class="btn btn-primary btn-sm">Antwort speichern</button>
+              <button type="button" (click)="cancelAnswer()" class="btn btn-outline btn-sm">Abbrechen</button>
+            </div>
+          </form>
         </ng-container>
 
         <form *ngIf="editingQuestionId === q.id" (ngSubmit)="saveEditQuestion(q)" class="space-y-2.5">
@@ -210,18 +235,18 @@
             [name]="'editQTitle-' + q.id"
             placeholder="Frage / Thema"
             class="input-field" />
-          <input
-            type="text"
+          <textarea
+            rows="2"
             [(ngModel)]="editQuestionDetails"
             [name]="'editQDetails-' + q.id"
             placeholder="Details (optional)"
-            class="input-field" />
-          <input
-            type="text"
+            class="textarea-field"></textarea>
+          <textarea
+            rows="3"
             [(ngModel)]="editQuestionAnswer"
             [name]="'editQAnswer-' + q.id"
             placeholder="Antwort / Ergebnis (optional)"
-            class="input-field" />
+            class="textarea-field"></textarea>
           <div class="flex items-center gap-2">
             <button type="submit" [disabled]="!editQuestionTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
             <button type="button" (click)="cancelEditQuestion()" class="btn btn-outline btn-sm">Abbrechen</button>

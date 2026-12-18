@@ -43,6 +43,8 @@ export class OrgaComponent implements OnInit, OnDestroy {
   newQuestionTitle = '';
   newQuestionDetails = '';
   answerDrafts: Record<string, string> = {};
+  answeringQuestionId: string | null = null;
+  expandedAnswerIds = new Set<string>();
   editingQuestionId: string | null = null;
   editQuestionTitle = '';
   editQuestionDetails = '';
@@ -90,7 +92,7 @@ export class OrgaComponent implements OnInit, OnDestroy {
       this.members = members;
       this.currentUser = user;
       for (const q of questions) {
-        if (this.answerDrafts[q.id] === undefined) {
+        if (this.answeringQuestionId !== q.id) {
           this.answerDrafts[q.id] = q.answer || '';
         }
       }
@@ -234,12 +236,39 @@ export class OrgaComponent implements OnInit, OnDestroy {
     await this.plannerData.updateQuestion(q.id, { assigned_to: memberId, assigned_label: name });
   }
 
+  isLongText(text: string | null | undefined, limit = 220): boolean {
+    return (text || '').length > limit;
+  }
+
+  isAnswerExpanded(qId: string): boolean {
+    return this.expandedAnswerIds.has(qId);
+  }
+
+  toggleAnswerExpanded(qId: string): void {
+    if (this.expandedAnswerIds.has(qId)) {
+      this.expandedAnswerIds.delete(qId);
+    } else {
+      this.expandedAnswerIds.add(qId);
+    }
+  }
+
+  startAnswer(q: Question): void {
+    this.answeringQuestionId = q.id;
+    this.answerDrafts[q.id] = q.answer || '';
+  }
+
+  cancelAnswer(): void {
+    this.answeringQuestionId = null;
+  }
+
   async onSaveAnswer(q: Question): Promise<void> {
     const answer = (this.answerDrafts[q.id] || '').trim();
     await this.plannerData.updateQuestion(q.id, {
       answer,
       status: answer ? 'resolved' : q.status
     });
+    this.answerDrafts[q.id] = answer;
+    this.answeringQuestionId = null;
   }
 
   async onDeleteQuestion(q: Question): Promise<void> {

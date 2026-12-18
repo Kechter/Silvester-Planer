@@ -205,6 +205,7 @@ export const AVATAR_COLORS: string[] = [
 ];
 
 export const DEFAULT_PERSONAL_PACKING: Array<{ title: string; category: string }> = [
+  { title: 'Hausschuhe / Pantoffeln (Pflicht im Haus)', category: 'Kleidung' },
   { title: 'Schickes Outfit (Silvester & Cider-Abend)', category: 'Kleidung' },
   { title: 'Skiklamotten / warme Wintersachen', category: 'Kleidung' },
   { title: 'Handtücher & Waschsachen', category: 'Bad' },

@@ -36,7 +36,7 @@
         <div *ngIf="editingMealId !== meal.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-semibold text-main">{{ meal.title }}</h2>
-            <p *ngIf="meal.notes" class="text-xs text-muted mt-0.5">{{ meal.notes }}</p>
+            <p *ngIf="meal.notes" class="text-xs text-muted mt-0.5 whitespace-pre-line break-words">{{ meal.notes }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <select
@@ -63,21 +63,21 @@
               [(ngModel)]="editMealTitle"
               [name]="'editMealTitle-' + meal.id"
               placeholder="Gericht"
-              class="input-field sm:col-span-5" />
-            <input
-              type="text"
-              [(ngModel)]="editMealNotes"
-              [name]="'editMealNotes-' + meal.id"
-              placeholder="Notiz (optional)"
-              class="input-field sm:col-span-4" />
+              class="input-field sm:col-span-8" />
             <select
               [(ngModel)]="editMealDay"
               [name]="'editMealDay-' + meal.id"
-              class="select-field sm:col-span-3">
+              class="select-field sm:col-span-4">
               <option value="">Kein fester Tag</option>
               <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
             </select>
           </div>
+          <textarea
+            rows="2"
+            [(ngModel)]="editMealNotes"
+            [name]="'editMealNotes-' + meal.id"
+            placeholder="Notiz (optional)"
+            class="textarea-field"></textarea>
           <div class="flex items-center gap-2">
             <button type="submit" [disabled]="!editMealTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
             <button type="button" (click)="cancelEditMeal()" class="btn btn-outline btn-sm">Abbrechen</button>
@@ -181,7 +181,7 @@
                 {{ activityStatusLabels[act.status] }}
               </span>
             </div>
-            <p *ngIf="act.notes" class="text-xs text-muted mt-0.5">{{ act.notes }}</p>
+            <p *ngIf="act.notes" class="text-xs text-muted mt-0.5 whitespace-pre-line break-words">{{ act.notes }}</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -244,12 +244,12 @@
               <option *ngFor="let d of days" [value]="d">{{ formatDay(d) }}</option>
             </select>
           </div>
-          <input
-            type="text"
+          <textarea
+            rows="2"
             [(ngModel)]="editActivityNotes"
             [name]="'editActNotes-' + act.id"
             placeholder="Notiz (optional)"
-            class="input-field" />
+            class="textarea-field"></textarea>
           <div class="flex items-center gap-2">
             <button type="submit" [disabled]="!editActivityTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
             <button type="button" (click)="cancelEditActivity()" class="btn btn-outline btn-sm">Abbrechen</button>
@@ -488,7 +488,7 @@
               <span *ngIf="game.game_type" class="badge badge-neutral">{{ gameTypeLabels[game.game_type] }}</span>
               <span *ngIf="game.game_players" class="badge badge-neutral tabular-nums">{{ game.game_players }} Spieler</span>
             </div>
-            <p class="text-xs text-muted mt-0.5">
+            <p class="text-xs text-muted mt-0.5 whitespace-pre-line break-words">
               Mitbringer: <strong class="font-medium text-main">{{ gameAssigneeLabel(game) }}</strong>
               <span *ngIf="game.notes"> · {{ game.notes }}</span>
             </p>
@@ -532,12 +532,12 @@
               placeholder="Spieler (z. B. 2–6)"
               class="input-field sm:col-span-4" />
           </div>
-          <input
-            type="text"
+          <textarea
+            rows="2"
             [(ngModel)]="editGameNotes"
             [name]="'editGameNotes-' + game.id"
             placeholder="Notiz (optional)"
-            class="input-field" />
+            class="textarea-field"></textarea>
           <div class="flex items-center gap-2">
             <button type="submit" [disabled]="!editGameTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
             <button type="button" (click)="cancelEditGame()" class="btn btn-outline btn-sm">Abbrechen</button>
