@@ -16,7 +16,14 @@ import {
 } from 'src/app/core/models/planner.models';
 import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
-import { formatDateDe, formatDayShort, getDaysUntil, getTripDays } from 'src/app/core/utils/date.utils';
+import {
+  buildIcsFilename,
+  buildTripIcs,
+  formatDateDe,
+  formatDayShort,
+  getDaysUntil,
+  getTripDays
+} from 'src/app/core/utils/date.utils';
 
 @Component({
   selector: 'app-plan',
@@ -87,6 +94,27 @@ export class PlanComponent implements OnInit, OnDestroy {
 
   onSwitchTrip(tripId: string): void {
     void this.tripService.selectTrip(tripId);
+  }
+
+  onExportCalendar(): void {
+    if (!this.trip || typeof document === 'undefined') {
+      return;
+    }
+    const ics = buildTripIcs({
+      trip: this.trip,
+      meals: this.meals,
+      activities: this.activities,
+      members: this.members
+    });
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildIcsFilename(this.trip.title);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   get cabinPreviewPhotos(): TripPhoto[] {

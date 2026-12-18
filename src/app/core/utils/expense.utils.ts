@@ -58,6 +58,7 @@ export function calculateSettlements(
   }
 
   let totalEur = 0;
+  let splitExpenseIndex = 0;
 
   for (const exp of expenses) {
     if (exp.settled) {
@@ -80,13 +81,13 @@ export function calculateSettlements(
     const splitCount = participants.length;
     const totalCents = Math.round(amount * 100);
     const baseCents = Math.floor(totalCents / splitCount);
-    let remainder = totalCents - baseCents * splitCount;
+    const remainder = totalCents - baseCents * splitCount;
+    const startOffset = splitExpenseIndex % splitCount;
+    splitExpenseIndex++;
 
-    for (const pid of participants) {
-      const extra = remainder > 0 ? 1 : 0;
-      if (remainder > 0) {
-        remainder--;
-      }
+    for (let idx = 0; idx < splitCount; idx++) {
+      const pid = participants[(startOffset + idx) % splitCount];
+      const extra = idx < remainder ? 1 : 0;
       const share = (baseCents + extra) / 100;
       shareMap.set(pid, roundCents((shareMap.get(pid) ?? 0) + share));
     }

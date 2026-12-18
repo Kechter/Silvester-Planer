@@ -53,6 +53,8 @@ export class PlannerDataService implements OnDestroy {
   private currentTripId: string | null = null;
   private lastRefreshAt = 0;
   private errorTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly realtimeDebounceMs = 250;
+  private readonly realtimeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly onVisibilityChange = (): void => {
     if (
       typeof document !== 'undefined' &&
@@ -140,6 +142,27 @@ export class PlannerDataService implements OnDestroy {
     this.tripPhotos$.next([]);
   }
 
+  private scheduleRealtimeReload(key: string, tripId: string, loader: () => Promise<void> | void): void {
+    const existing = this.realtimeTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+    }
+    const timer = setTimeout(() => {
+      this.realtimeTimers.delete(key);
+      if (this.currentTripId === tripId) {
+        void loader();
+      }
+    }, this.realtimeDebounceMs);
+    this.realtimeTimers.set(key, timer);
+  }
+
+  private clearRealtimeTimers(): void {
+    for (const timer of this.realtimeTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.realtimeTimers.clear();
+  }
+
   private setupRealtime(tripId: string): void {
     this.teardownRealtime();
     if (this.supabaseClient.isDemoMode || !this.supabaseClient.client) {
@@ -150,45 +173,46 @@ export class PlannerDataService implements OnDestroy {
     this.realtimeChannel = this.supabaseClient.client
       .channel(`trip-sync-${tripId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meals', filter }, () => {
-        void this.loadMeals(tripId);
+        this.scheduleRealtimeReload('meals', tripId, () => this.loadMeals(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bring_items', filter }, () => {
-        void this.loadBringItems(tripId);
+        this.scheduleRealtimeReload('bring_items', tripId, () => this.loadBringItems(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter }, () => {
-        void this.loadActivities(tripId);
+        this.scheduleRealtimeReload('activities', tripId, () => this.loadActivities(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cars', filter }, () => {
-        void this.loadCars(tripId);
+        this.scheduleRealtimeReload('cars', tripId, () => this.loadCars(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'questions', filter }, () => {
-        void this.loadQuestions(tripId);
+        this.scheduleRealtimeReload('questions', tripId, () => this.loadQuestions(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter }, () => {
-        void this.loadExpenses(tripId);
+        this.scheduleRealtimeReload('expenses', tripId, () => this.loadExpenses(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter }, () => {
-        void this.loadComments(tripId);
+        this.scheduleRealtimeReload('comments', tripId, () => this.loadComments(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'polls', filter }, () => {
-        void this.loadPolls(tripId);
+        this.scheduleRealtimeReload('polls', tripId, () => this.loadPolls(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_photos', filter }, () => {
-        void this.loadTripPhotos(tripId);
+        this.scheduleRealtimeReload('trip_photos', tripId, () => this.loadTripPhotos(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter }, () => {
-        void this.tripService.loadMembersForTrip(tripId);
+        this.scheduleRealtimeReload('members', tripId, () => this.tripService.loadMembersForTrip(tripId));
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, () => {
-        void this.tripService.loadMembersForTrip(tripId);
+        this.scheduleRealtimeReload('members', tripId, () => this.tripService.loadMembersForTrip(tripId));
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, () => {
-        void this.tripService.loadTrips();
+        this.scheduleRealtimeReload('trips', tripId, () => this.tripService.loadTrips());
       })
       .subscribe();
   }
 
   private teardownRealtime(): void {
+    this.clearRealtimeTimers();
     if (this.realtimeChannel && this.supabaseClient.client) {
       void this.supabaseClient.client.removeChannel(this.realtimeChannel);
       this.realtimeChannel = null;

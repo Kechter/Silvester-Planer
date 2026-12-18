@@ -82,4 +82,45 @@ describe('expense.utils', () => {
       { fromId: 'u3', fromName: 'Pawel', toId: 'u2', toName: 'Paul', amountEur: 50 }
     ]);
   });
+
+  it('distributes indivisible cent remainders fairly across participants by rotating offset', () => {
+    const makeExpense = (id: string, amount: number): Expense => ({
+      id,
+      trip_id: 't1',
+      title: `Ausgabe ${id}`,
+      original_amount: amount,
+      currency: 'EUR',
+      amount_eur: amount,
+      paid_by: 'u1',
+      paid_by_label: 'Jonathan',
+      split_between: ['u1', 'u2', 'u3'],
+      expense_date: '2026-12-30',
+      settled: false,
+      notes: '',
+      created_by: 'u1'
+    });
+
+    // Three €10.00 expenses (1 cent remainder each): each member absorbs exactly 1 extra cent
+    const threeTens = calculateSettlements(
+      [makeExpense('e1', 10), makeExpense('e2', 10), makeExpense('e3', 10)],
+      members
+    );
+    expect(threeTens.totalEur).toBe(30);
+    expect(threeTens.balances.map((b) => b.shareEur)).toEqual([10, 10, 10]);
+
+    // Three €10.01 expenses (2 cents remainder each): each member absorbs exactly 2 extra cents
+    const threeTenOhOne = calculateSettlements(
+      [makeExpense('e1', 10.01), makeExpense('e2', 10.01), makeExpense('e3', 10.01)],
+      members
+    );
+    expect(threeTenOhOne.totalEur).toBe(30.03);
+    expect(threeTenOhOne.balances.map((b) => b.shareEur)).toEqual([10.01, 10.01, 10.01]);
+
+    // Single indivisible expense still sums to exact total with zero net drift
+    const single = calculateSettlements([makeExpense('e1', 10)], members);
+    const totalShares = single.balances.reduce((acc, b) => acc + Math.round(b.shareEur * 100), 0);
+    const totalNet = single.balances.reduce((acc, b) => acc + Math.round(b.netEur * 100), 0);
+    expect(totalShares).toBe(1000);
+    expect(totalNet).toBe(0);
+  });
 });
