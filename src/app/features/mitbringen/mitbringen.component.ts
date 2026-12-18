@@ -117,6 +117,24 @@ export class MitbringenComponent implements OnInit, OnDestroy {
     return this.personalItems.filter((i) => i.checked).length;
   }
 
+  get groupPackedCount(): number {
+    return this.bringItems.filter((i) => i.status === 'packed').length;
+  }
+
+  get groupClaimedCount(): number {
+    return this.bringItems.filter((i) => i.status === 'claimed').length;
+  }
+
+  get groupOpenCount(): number {
+    return this.bringItems.filter((i) => i.status === 'open').length;
+  }
+
+  get groupReadyPct(): number {
+    if (this.bringItems.length === 0) return 0;
+    const weighted = this.groupPackedCount + this.groupClaimedCount * 0.5;
+    return Math.round((weighted / this.bringItems.length) * 100);
+  }
+
   assigneeName(item: BringItem): string {
     if (item.assigned_to) {
       return this.tripService.getMemberName(item.assigned_to, item.assigned_label);
