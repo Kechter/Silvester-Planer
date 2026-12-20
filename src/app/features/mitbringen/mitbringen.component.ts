@@ -19,6 +19,7 @@ import { TripService } from 'src/app/core/services/trip.service';
 import { AvatarComponent } from 'src/app/shared/ui/avatar.component';
 import { CommentsPanelComponent } from 'src/app/shared/ui/comments-panel.component';
 import { EmptyStateComponent } from 'src/app/shared/ui/empty-state.component';
+import { buildOpenBringListShareText, buildWhatsAppShareUrl } from 'src/app/core/utils/share.utils';
 
 @Component({
   selector: 'app-mitbringen',
@@ -69,6 +70,7 @@ export class MitbringenComponent implements OnInit, OnDestroy {
   gameTypeLabels = GAME_TYPE_LABELS;
   categories: BringCategory[] = ['cooking', 'food', 'tech', 'games', 'other'];
   gameTypes: GameType[] = ['board', 'card', 'switch', 'other'];
+  shareCopied = false;
 
   private sub?: Subscription;
 
@@ -115,6 +117,24 @@ export class MitbringenComponent implements OnInit, OnDestroy {
 
   get personalCheckedCount(): number {
     return this.personalItems.filter((i) => i.checked).length;
+  }
+
+  onShareOpenWhatsApp(): void {
+    const title = this.tripService.activeTrip?.title || 'Silvester';
+    const text = buildOpenBringListShareText(this.bringItems, title);
+    window.open(buildWhatsAppShareUrl(text), '_blank', 'noopener,noreferrer');
+  }
+
+  async onCopyOpenList(): Promise<void> {
+    const title = this.tripService.activeTrip?.title || 'Silvester';
+    const text = buildOpenBringListShareText(this.bringItems, title);
+    try {
+      await navigator.clipboard.writeText(text);
+      this.shareCopied = true;
+      setTimeout(() => (this.shareCopied = false), 2200);
+    } catch {
+      this.onShareOpenWhatsApp();
+    }
   }
 
   get groupPackedCount(): number {

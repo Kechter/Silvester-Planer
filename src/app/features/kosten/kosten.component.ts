@@ -13,6 +13,7 @@ import {
   convertToEur,
   SettlementSummary
 } from 'src/app/core/utils/expense.utils';
+import { buildSettlementShareText, buildWhatsAppShareUrl } from 'src/app/core/utils/share.utils';
 import { EmptyStateComponent } from 'src/app/shared/ui/empty-state.component';
 
 @Component({
@@ -47,6 +48,7 @@ export class KostenComponent implements OnInit, OnDestroy {
   editNotes = '';
   editSplitIds = new Set<string>();
   editSaving = false;
+  shareCopied = false;
 
   private sub?: Subscription;
 
@@ -94,6 +96,22 @@ export class KostenComponent implements OnInit, OnDestroy {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+
+  onShareWhatsApp(): void {
+    const text = buildSettlementShareText(this.summary, this.trip?.title || 'Silvester');
+    window.open(buildWhatsAppShareUrl(text), '_blank', 'noopener,noreferrer');
+  }
+
+  async onCopySummary(): Promise<void> {
+    const text = buildSettlementShareText(this.summary, this.trip?.title || 'Silvester');
+    try {
+      await navigator.clipboard.writeText(text);
+      this.shareCopied = true;
+      setTimeout(() => (this.shareCopied = false), 2200);
+    } catch {
+      this.onShareWhatsApp();
+    }
   }
 
   get czkRate(): number {

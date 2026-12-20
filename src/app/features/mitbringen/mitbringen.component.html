@@ -24,7 +24,15 @@
         <span class="font-semibold text-main">
           Gruppen-Status: {{ groupPackedCount }} eingepackt · {{ groupClaimedCount }} übernommen · {{ groupOpenCount }} offen
         </span>
-        <span class="font-bold text-brand-primary tabular-nums">{{ groupReadyPct }} % bereit</span>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-brand-primary tabular-nums">{{ groupReadyPct }} % bereit</span>
+          <button type="button" (click)="onCopyOpenList()" class="text-xs text-brand-primary hover:underline font-medium">
+            {{ shareCopied ? 'Kopiert!' : 'Offene kopieren' }}
+          </button>
+          <button type="button" (click)="onShareOpenWhatsApp()" class="text-xs text-brand-primary hover:underline font-medium">
+            WhatsApp
+          </button>
+        </div>
       </div>
       <div class="h-2 w-full rounded-full bg-surface-alt overflow-hidden flex">
         <div

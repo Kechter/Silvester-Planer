@@ -4,13 +4,17 @@
       <h1 class="page-title">Kosten</h1>
       <p class="page-subtitle">Gemeinsame Ausgaben in EUR oder CZK erfassen und ausgleichen (Kurs: 1 EUR ≈ {{ czkRate }} CZK)</p>
     </div>
-    <button
-      *ngIf="expenses.length > 0"
-      type="button"
-      (click)="onExportCsv()"
-      class="btn btn-secondary shrink-0">
-      CSV exportieren
-    </button>
+    <div *ngIf="expenses.length > 0" class="flex flex-wrap items-center gap-2 shrink-0">
+      <button type="button" (click)="onCopySummary()" class="btn btn-secondary">
+        {{ shareCopied ? 'Kopiert!' : 'Ausgleich kopieren' }}
+      </button>
+      <button type="button" (click)="onShareWhatsApp()" class="btn btn-secondary">
+        WhatsApp
+      </button>
+      <button type="button" (click)="onExportCsv()" class="btn btn-secondary">
+        CSV exportieren
+      </button>
+    </div>
   </div>
 
   <!-- Add Expense -->
