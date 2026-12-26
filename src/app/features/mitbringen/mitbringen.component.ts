@@ -19,6 +19,12 @@ import { TripService } from 'src/app/core/services/trip.service';
 import { AvatarComponent } from 'src/app/shared/ui/avatar.component';
 import { CommentsPanelComponent } from 'src/app/shared/ui/comments-panel.component';
 import { EmptyStateComponent } from 'src/app/shared/ui/empty-state.component';
+import {
+  getBringAssigneeIds,
+  getBringFreeLabels,
+  hasBringAssignees,
+  isBringItemClaimedBy
+} from 'src/app/core/utils/bring-item.utils';
 import { buildOpenBringListShareText, buildWhatsAppShareUrl } from 'src/app/core/utils/share.utils';
 
 @Component({
@@ -44,7 +50,7 @@ export class MitbringenComponent implements OnInit, OnDestroy {
   newTitle = '';
   newCategory: BringCategory = 'cooking';
   newQuantity = '';
-  newAssigneeId = '';
+  newAssigneeIds: string[] = [];
   adding = false;
 
   // Edit Item
@@ -108,7 +114,7 @@ export class MitbringenComponent implements OnInit, OnDestroy {
       if (this.scopeFilter === 'open' && item.status !== 'open') {
         return false;
       }
-      if (this.scopeFilter === 'mine' && item.assigned_to !== this.currentUser?.id) {
+      if (this.scopeFilter === 'mine' && !isBringItemClaimedBy(item, this.currentUser?.id)) {
         return false;
       }
       return true;
@@ -155,16 +161,35 @@ export class MitbringenComponent implements OnInit, OnDestroy {
     return Math.round((weighted / this.bringItems.length) * 100);
   }
 
-  assigneeName(item: BringItem): string {
-    if (item.assigned_to) {
-      return this.tripService.getMemberName(item.assigned_to, item.assigned_label);
-    }
-    return item.assigned_label || '';
+  isClaimedByMe(item: BringItem): boolean {
+    return isBringItemClaimedBy(item, this.currentUser?.id);
   }
 
-  assigneeProfile(item: BringItem): Profile | undefined {
-    if (!item.assigned_to) return undefined;
-    return this.members.find((m) => m.id === item.assigned_to);
+  hasAssignees(item: BringItem): boolean {
+    return hasBringAssignees(item);
+  }
+
+  assigneeProfiles(item: BringItem): Profile[] {
+    return getBringAssigneeIds(item)
+      .map((id) => this.members.find((m) => m.id === id))
+      .filter((p): p is Profile => Boolean(p));
+  }
+
+  freeLabels(item: BringItem): string[] {
+    return getBringFreeLabels(item);
+  }
+
+  unassignedMembers(item: BringItem): Profile[] {
+    const assigned = new Set(getBringAssigneeIds(item));
+    return this.members.filter((m) => !assigned.has(m.id));
+  }
+
+  toggleNewAssignee(memberId: string): void {
+    if (this.newAssigneeIds.includes(memberId)) {
+      this.newAssigneeIds = this.newAssigneeIds.filter((id) => id !== memberId);
+    } else {
+      this.newAssigneeIds = [...this.newAssigneeIds, memberId];
+    }
   }
 
   mealTitle(mealId: string | null): string {
@@ -189,11 +214,11 @@ export class MitbringenComponent implements OnInit, OnDestroy {
         title: this.newTitle,
         category: this.newCategory,
         quantity: this.newQuantity,
-        assigned_to: this.newAssigneeId || null
+        assigned_to_ids: this.newAssigneeIds
       });
       this.newTitle = '';
       this.newQuantity = '';
-      this.newAssigneeId = '';
+      this.newAssigneeIds = [];
     } finally {
       this.adding = false;
     }
@@ -207,22 +232,22 @@ export class MitbringenComponent implements OnInit, OnDestroy {
     await this.plannerData.cycleBringStatus(item);
   }
 
-  async onAssignMember(item: BringItem, memberId: string): Promise<void> {
-    if (memberId === '__label__') return;
-    if (!memberId) {
-      await this.plannerData.updateBringItem(item.id, {
-        assigned_to: null,
-        assigned_label: '',
-        status: 'open'
-      });
-      return;
+  async onToggleMember(item: BringItem, memberId: string): Promise<void> {
+    await this.plannerData.toggleMemberBringItem(item, memberId);
+  }
+
+  async onAddMember(item: BringItem, memberId: string, selectEl?: HTMLSelectElement): Promise<void> {
+    if (!memberId) return;
+    if (!isBringItemClaimedBy(item, memberId)) {
+      await this.plannerData.toggleMemberBringItem(item, memberId);
     }
-    const name = this.tripService.getMemberName(memberId, '');
-    await this.plannerData.updateBringItem(item.id, {
-      assigned_to: memberId,
-      assigned_label: name,
-      status: item.status === 'packed' ? 'packed' : 'claimed'
-    });
+    if (selectEl) {
+      selectEl.value = '';
+    }
+  }
+
+  async onRemoveFreeLabel(item: BringItem, label: string): Promise<void> {
+    await this.plannerData.removeBringFreeLabel(item, label);
   }
 
   startEdit(item: BringItem): void {

@@ -107,7 +107,7 @@
               [ngClass]="ing.status === 'open' ? 'badge-neutral' : 'badge-success'">
               <span>{{ ing.title }}</span>
               <span *ngIf="ing.quantity" class="tabular-nums">· {{ ing.quantity }}</span>
-              <span *ngIf="ing.assigned_label">({{ ing.assigned_label }})</span>
+              <span *ngIf="ingredientAssigneeLabel(ing) as assigneeText">({{ assigneeText }})</span>
             </button>
           </div>
 
@@ -499,8 +499,8 @@
               type="button"
               (click)="onToggleClaimGame(game)"
               class="btn btn-sm"
-              [ngClass]="game.assigned_to === currentUser?.id ? 'btn-primary' : 'btn-outline'">
-              {{ game.assigned_to === currentUser?.id ? 'Bringe ich mit' : 'Bring ich mit' }}
+              [ngClass]="isGameClaimedByMe(game) ? 'btn-primary' : 'btn-outline'">
+              {{ isGameClaimedByMe(game) ? 'Dabei (abgeben)' : (hasGameAssignees(game) ? 'Ich auch' : 'Bring ich mit') }}
             </button>
             <button type="button" (click)="startEditGame(game)" class="btn btn-ghost btn-sm !px-2 text-xs">
               Bearbeiten

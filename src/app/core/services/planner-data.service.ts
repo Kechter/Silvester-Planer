@@ -7,7 +7,6 @@ import {
   ActivityStatus,
   BringCategory,
   BringItem,
-  BringStatus,
   Car,
   CommentEntityType,
   CommentItem,
@@ -25,6 +24,12 @@ import {
   TripPhoto,
   VoteValue
 } from '../models/planner.models';
+import {
+  buildBringAssignmentPatch,
+  getBringAssigneeIds,
+  getBringFreeLabels,
+  hasBringAssignees
+} from '../utils/bring-item.utils';
 import { convertToEur } from '../utils/expense.utils';
 import { compressImage } from '../utils/image.utils';
 import { AuthService } from './auth.service';
@@ -454,6 +459,7 @@ export class PlannerDataService implements OnDestroy {
     quantity?: string;
     notes?: string;
     assigned_to?: string | null;
+    assigned_to_ids?: string[];
     assigned_label?: string;
     meal_id?: string | null;
     game_type?: GameType | null;
@@ -463,11 +469,22 @@ export class PlannerDataService implements OnDestroy {
     const user = this.authService.currentUser$.value;
     if (!tripId || !user || !input.title.trim()) return;
 
-    const assignedTo = input.assigned_to || null;
-    const assignedLabel =
-      input.assigned_label?.trim() ||
-      (assignedTo ? this.tripService.getMemberName(assignedTo, '') : '');
-    const status: BringStatus = assignedTo || assignedLabel ? 'claimed' : 'open';
+    const initialIds =
+      input.assigned_to_ids && input.assigned_to_ids.length > 0
+        ? input.assigned_to_ids
+        : input.assigned_to
+          ? [input.assigned_to]
+          : [];
+    const initialFreeLabels =
+      initialIds.length === 0 && input.assigned_label?.trim()
+        ? [input.assigned_label.trim()]
+        : [];
+    const assignmentPatch = buildBringAssignmentPatch(
+      initialIds,
+      initialFreeLabels,
+      (id) => this.tripService.getMemberName(id, ''),
+      'open'
+    );
 
     const payload = {
       trip_id: tripId,
@@ -475,9 +492,7 @@ export class PlannerDataService implements OnDestroy {
       title: input.title.trim(),
       quantity: (input.quantity || '').trim(),
       notes: (input.notes || '').trim(),
-      assigned_to: assignedTo,
-      assigned_label: assignedLabel,
-      status,
+      ...assignmentPatch,
       meal_id: input.meal_id || null,
       game_type: input.game_type ?? null,
       game_players: (input.game_players || '').trim(),
@@ -515,6 +530,8 @@ export class PlannerDataService implements OnDestroy {
         | 'notes'
         | 'assigned_to'
         | 'assigned_label'
+        | 'assigned_to_ids'
+        | 'assigned_labels'
         | 'status'
         | 'meal_id'
         | 'game_type'
@@ -547,36 +564,65 @@ export class PlannerDataService implements OnDestroy {
   async toggleClaimBringItem(item: BringItem): Promise<void> {
     const user = this.authService.currentUser$.value;
     if (!user) return;
+    await this.toggleMemberBringItem(item, user.id);
+  }
 
-    const isMine = item.assigned_to === user.id;
-    if (isMine) {
-      await this.updateBringItem(item.id, {
-        assigned_to: null,
-        assigned_label: '',
-        status: 'open'
-      });
-    } else {
-      await this.updateBringItem(item.id, {
-        assigned_to: user.id,
-        assigned_label: user.username,
-        status: item.status === 'packed' ? 'packed' : 'claimed'
-      });
-    }
+  async toggleMemberBringItem(item: BringItem, memberId: string): Promise<void> {
+    if (!memberId) return;
+    const ids = getBringAssigneeIds(item);
+    const freeLabels = getBringFreeLabels(item);
+    const nextIds = ids.includes(memberId)
+      ? ids.filter((id) => id !== memberId)
+      : [...ids, memberId];
+
+    await this.updateBringItem(
+      item.id,
+      buildBringAssignmentPatch(
+        nextIds,
+        freeLabels,
+        (id) => this.tripService.getMemberName(id, ''),
+        item.status
+      )
+    );
+  }
+
+  async removeBringFreeLabel(item: BringItem, label: string): Promise<void> {
+    const ids = getBringAssigneeIds(item);
+    const freeLabels = getBringFreeLabels(item);
+    const nextLabels = freeLabels.filter((l) => l !== label);
+
+    await this.updateBringItem(
+      item.id,
+      buildBringAssignmentPatch(
+        ids,
+        nextLabels,
+        (id) => this.tripService.getMemberName(id, ''),
+        item.status
+      )
+    );
   }
 
   async cycleBringStatus(item: BringItem): Promise<void> {
     const user = this.authService.currentUser$.value;
     if (item.status === 'open') {
-      await this.updateBringItem(item.id, {
-        status: 'claimed',
-        assigned_to: item.assigned_to ?? user?.id ?? null,
-        assigned_label: item.assigned_label || user?.username || ''
-      });
+      if (!hasBringAssignees(item) && user) {
+        await this.updateBringItem(
+          item.id,
+          buildBringAssignmentPatch(
+            [user.id],
+            [],
+            (id) => this.tripService.getMemberName(id, ''),
+            'claimed'
+          )
+        );
+      } else {
+        await this.updateBringItem(item.id, { status: 'claimed' });
+      }
     } else if (item.status === 'claimed') {
       await this.updateBringItem(item.id, { status: 'packed' });
     } else {
       await this.updateBringItem(item.id, {
-        status: item.assigned_to || item.assigned_label ? 'claimed' : 'open'
+        status: hasBringAssignees(item) ? 'claimed' : 'open'
       });
     }
   }

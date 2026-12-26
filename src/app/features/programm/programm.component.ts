@@ -21,6 +21,11 @@ import {
 import { AuthService } from 'src/app/core/services/auth.service';
 import { PlannerDataService } from 'src/app/core/services/planner-data.service';
 import { TripService } from 'src/app/core/services/trip.service';
+import {
+  formatBringAssignees,
+  hasBringAssignees,
+  isBringItemClaimedBy
+} from 'src/app/core/utils/bring-item.utils';
 import { formatDayShort, getTripDays } from 'src/app/core/utils/date.utils';
 import { AvatarComponent } from 'src/app/shared/ui/avatar.component';
 import { CommentsPanelComponent } from 'src/app/shared/ui/comments-panel.component';
@@ -142,6 +147,10 @@ export class ProgrammComponent implements OnInit, OnDestroy {
 
   ingredientsForMeal(mealId: string): BringItem[] {
     return this.bringItems.filter((b) => b.meal_id === mealId);
+  }
+
+  ingredientAssigneeLabel(ing: BringItem): string {
+    return formatBringAssignees(ing, (id) => this.tripService.getMemberName(id, ''));
   }
 
   canDelete(createdBy: string | null): boolean {
@@ -487,9 +496,14 @@ export class ProgrammComponent implements OnInit, OnDestroy {
   }
 
   gameAssigneeLabel(item: BringItem): string {
-    if (item.assigned_to) {
-      return this.tripService.getMemberName(item.assigned_to, item.assigned_label);
-    }
-    return item.assigned_label || 'Noch offen';
+    return formatBringAssignees(item, (id) => this.tripService.getMemberName(id, '')) || 'Noch offen';
+  }
+
+  isGameClaimedByMe(item: BringItem): boolean {
+    return isBringItemClaimedBy(item, this.currentUser?.id);
+  }
+
+  hasGameAssignees(item: BringItem): boolean {
+    return hasBringAssignees(item);
   }
 }

@@ -60,6 +60,8 @@ export interface BringItem {
   notes: string;
   assigned_to: string | null;
   assigned_label: string;
+  assigned_to_ids?: string[];
+  assigned_labels?: string[];
   status: BringStatus;
   meal_id: string | null;
   game_type: GameType | null;

@@ -71,6 +71,8 @@ create table if not exists public.bring_items (
   notes text default '',
   assigned_to uuid references public.profiles(id) on delete set null,
   assigned_label text default '',
+  assigned_to_ids uuid[] not null default '{}',
+  assigned_labels text[] not null default '{}',
   status text not null default 'open' check (status in ('open', 'claimed', 'packed')),
   meal_id uuid references public.meals(id) on delete set null,
   game_type text check (game_type is null or game_type in ('board', 'card', 'switch', 'other')),
@@ -884,3 +886,22 @@ create policy "trip_photos_delete" on public.trip_photos for delete to authentic
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('trip-media', 'trip-media', true, 5242880, array['image/jpeg','image/png','image/webp','image/gif'])
 on conflict (id) do update set public = true, file_size_limit = 5242880;
+
+-- -----------------------------------------------------------------------------
+-- 12. Multi-Person Bring Items Migration & Backfill (Idempotent)
+-- -----------------------------------------------------------------------------
+alter table public.bring_items add column if not exists assigned_to_ids uuid[] not null default '{}';
+alter table public.bring_items add column if not exists assigned_labels text[] not null default '{}';
+
+create index if not exists idx_bring_items_assigned_to_ids on public.bring_items using gin (assigned_to_ids);
+
+update public.bring_items
+set assigned_to_ids = array[assigned_to]
+where assigned_to is not null
+  and coalesce(array_length(assigned_to_ids, 1), 0) = 0;
+
+update public.bring_items
+set assigned_labels = array[trim(assigned_label)]
+where assigned_to is null
+  and coalesce(trim(assigned_label), '') <> ''
+  and coalesce(array_length(assigned_labels, 1), 0) = 0;
