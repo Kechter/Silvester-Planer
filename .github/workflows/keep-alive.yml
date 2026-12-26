@@ -2,7 +2,8 @@ name: Supabase Keep-Alive
 
 on:
   schedule:
-    - cron: '0 8 */5 * *'
+    # Run daily so Supabase sees consistent daily DB activity (prevents 7-day inactivity pause)
+    - cron: '0 8 * * *'
   workflow_dispatch:
 
 jobs:
@@ -15,6 +16,10 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY || 'sb_publishable_1wg9bTwbp2HQiE9xh8Q4Bw_oqDUzT7P' }}
         run: |
           echo "Pinging Supabase REST API..."
-          curl -sf "${SUPABASE_URL}/rest/v1/profiles?select=id&limit=1" \
-            -H "apikey: ${SUPABASE_KEY}"
-          echo "Ping successful."
+          for table in profiles trips meals activities; do
+            echo "Querying ${table}..."
+            curl -sf --retry 3 --retry-delay 15 --retry-all-errors \
+              "${SUPABASE_URL}/rest/v1/${table}?select=id&limit=1" \
+              -H "apikey: ${SUPABASE_KEY}" > /dev/null
+          done
+          echo "All keep-alive pings successful."
