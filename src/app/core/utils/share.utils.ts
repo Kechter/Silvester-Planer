@@ -1,5 +1,6 @@
-import { BRING_CATEGORY_LABELS, BringItem, Profile } from '../models/planner.models';
+import { BRING_CATEGORY_LABELS, BringItem, ShoppingItem } from '../models/planner.models';
 import { SettlementSummary } from './expense.utils';
+import { SHOPPING_CATEGORY_META, SHOPPING_CATEGORY_ORDER } from './shopping-category.utils';
 
 function formatEurDe(value: number): string {
   return value.toFixed(2).replace('.', ',') + ' €';
@@ -67,6 +68,43 @@ export function buildOpenBringListShareText(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * Formats open shopping items grouped by supermarket aisle order for WhatsApp/chat sharing.
+ */
+export function buildOpenShoppingListShareText(
+  items: ShoppingItem[],
+  tripTitle = 'Silvester'
+): string {
+  const openItems = items.filter((i) => !i.checked);
+  const checkedCount = items.filter((i) => i.checked).length;
+
+  const lines: string[] = [
+    `🛒 *${tripTitle} — Einkaufsliste*`,
+    `Status: ${openItems.length} offen · ${checkedCount} abgehakt`,
+    ''
+  ];
+
+  if (openItems.length === 0) {
+    lines.push('✅ Alles auf der Einkaufsliste ist bereits abgehakt!');
+    return lines.join('\n');
+  }
+
+  for (const cat of SHOPPING_CATEGORY_ORDER) {
+    const group = openItems.filter((i) => i.category === cat);
+    if (group.length === 0) continue;
+    const meta = SHOPPING_CATEGORY_META[cat];
+    lines.push(`${meta.icon} *${meta.label}*`);
+    for (const it of group) {
+      const qty = it.quantity?.trim() ? ` (${it.quantity.trim()})` : '';
+      const note = it.notes?.trim() ? ` — ${it.notes.trim()}` : '';
+      lines.push(`• ${it.title}${qty}${note}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trimEnd();
 }
 
 export function buildWhatsAppShareUrl(text: string): string {

@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import {
   BRING_CATEGORY_LABELS,
@@ -30,7 +31,7 @@ import { buildOpenBringListShareText, buildWhatsAppShareUrl } from 'src/app/core
 @Component({
   selector: 'app-mitbringen',
   standalone: true,
-  imports: [CommonModule, FormsModule, AvatarComponent, CommentsPanelComponent, EmptyStateComponent],
+  imports: [CommonModule, FormsModule, RouterModule, AvatarComponent, CommentsPanelComponent, EmptyStateComponent],
   templateUrl: './mitbringen.component.html'
 })
 export class MitbringenComponent implements OnInit, OnDestroy {

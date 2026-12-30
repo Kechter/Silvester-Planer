@@ -35,11 +35,11 @@
 </div>
 
 <!-- Authenticated Shell -->
-<div *ngIf="currentUser && !isLoginPage" class="min-h-[100dvh] flex flex-col bg-canvas text-main">
+<div *ngIf="currentUser && !isLoginPage" class="min-h-[100dvh] flex flex-col bg-canvas text-main overflow-x-clip">
   <header class="app-header">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
       <!-- Brand + Active Trip -->
-      <a routerLink="/plan" class="flex items-center gap-2.5 min-w-0">
+      <a routerLink="/plan" class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 py-1">
         <img src="assets/icon.svg" alt="Urlaubsplaner" class="w-7 h-7 rounded shrink-0" />
         <div class="flex flex-col min-w-0">
           <span class="font-semibold text-sm text-main leading-tight truncate">Urlaubsplaner</span>
@@ -50,14 +50,14 @@
       <!-- Desktop Navigation -->
       <nav class="hidden md:flex items-center gap-1">
         <a routerLink="/plan" routerLinkActive="nav-pill-active" class="nav-pill">Plan</a>
-        <a routerLink="/mitbringen" routerLinkActive="nav-pill-active" class="nav-pill">Mitbringen</a>
+        <a routerLink="/einkaufen" routerLinkActive="nav-pill-active" class="nav-pill">Einkaufen</a>
         <a routerLink="/programm" routerLinkActive="nav-pill-active" class="nav-pill">Programm</a>
         <a routerLink="/orga" routerLinkActive="nav-pill-active" class="nav-pill">Orga</a>
         <a routerLink="/kosten" routerLinkActive="nav-pill-active" class="nav-pill">Kosten</a>
       </nav>
 
       <!-- User, Dark Mode & Sign Out -->
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <button
           type="button"
           (click)="themeService.toggle()"
@@ -74,10 +74,10 @@
 
         <a routerLink="/profil"
            routerLinkActive="border-brand-primary"
-           class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 bg-surface rounded-full border border-border hover:bg-surface-alt transition-colors"
+           class="flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2 sm:pr-2.5 py-1 min-h-[36px] bg-surface rounded-full border border-border hover:bg-surface-alt transition-colors"
            title="Profil & Verwaltung">
           <app-avatar [name]="currentUser.username" [color]="currentUser.avatar_color" [imageUrl]="currentUser.avatar_url || ''" size="xs"></app-avatar>
-          <span class="text-xs font-medium text-main max-w-[90px] sm:max-w-[130px] truncate">{{ currentUser.username }}</span>
+          <span class="text-xs font-medium text-main max-w-[72px] sm:max-w-[130px] truncate">{{ currentUser.username }}</span>
           <span *ngIf="tripService.isCurrentUserTripAdmin()"
                 class="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary">
             Admin
@@ -98,7 +98,7 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 w-full flex-1">
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 w-full flex-1 overflow-x-clip">
     <div *ngIf="dataError" role="alert" class="alert-error mb-4 flex items-center justify-between gap-3">
       <span>{{ dataError }}</span>
       <button type="button" (click)="dismissDataError()" aria-label="Fehlermeldung schließen" class="p-1 rounded hover:bg-danger/15 shrink-0">
@@ -111,7 +111,7 @@
   </main>
 
   <!-- Mobile Bottom Navigation -->
-  <nav class="mobile-nav px-1 py-1 grid grid-cols-5 items-center">
+  <nav class="mobile-nav px-1 pt-1 grid grid-cols-5 items-center">
     <a routerLink="/plan" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" />
@@ -119,11 +119,11 @@
       <span class="truncate max-w-full">Plan</span>
     </a>
 
-    <a routerLink="/mitbringen" routerLinkActive="mobile-tab-active" class="mobile-tab">
+    <a routerLink="/einkaufen" routerLinkActive="mobile-tab-active" class="mobile-tab">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M6 7h12M6 12h2m-2 5h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
       </svg>
-      <span class="truncate max-w-full">Mitbringen</span>
+      <span class="truncate max-w-full">Einkaufen</span>
     </a>
 
     <a routerLink="/programm" routerLinkActive="mobile-tab-active" class="mobile-tab">

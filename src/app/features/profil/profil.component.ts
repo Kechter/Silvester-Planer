@@ -68,6 +68,9 @@ export class ProfilComponent implements OnInit, OnDestroy {
   newTripCreating = false;
 
   // Admin: User management
+  editNameUserId: string | null = null;
+  editNameDraft = '';
+  editNameSaving = false;
   resetPwUserId: string | null = null;
   resetPwDraft = '';
   adminMsg = '';
@@ -308,6 +311,42 @@ export class ProfilComponent implements OnInit, OnDestroy {
     } else {
       this.adminMsg = `Rolle für ${profile.username} aktualisiert.`;
       await this.loadAllProfiles();
+    }
+  }
+
+  startEditName(profile: Profile): void {
+    if (this.editNameUserId === profile.id) {
+      this.editNameUserId = null;
+      this.editNameDraft = '';
+      return;
+    }
+    this.editNameUserId = profile.id;
+    this.editNameDraft = profile.username;
+    this.resetPwUserId = null;
+    this.resetPwDraft = '';
+  }
+
+  async onSaveUserName(profile: Profile): Promise<void> {
+    const trimmed = this.editNameDraft.trim();
+    if (!trimmed) {
+      this.adminError = 'Der Name darf nicht leer sein.';
+      return;
+    }
+    this.adminMsg = '';
+    this.adminError = '';
+    this.editNameSaving = true;
+    try {
+      const res = await this.adminService.updateUsername(profile.id, trimmed);
+      if (res.error) {
+        this.adminError = res.error;
+      } else {
+        this.adminMsg = `Name zu „${trimmed}“ geändert.`;
+        this.editNameUserId = null;
+        this.editNameDraft = '';
+        await this.loadAllProfiles();
+      }
+    } finally {
+      this.editNameSaving = false;
     }
   }
 

@@ -80,6 +80,33 @@ export interface PersonalPackingItem {
   created_at?: string;
 }
 
+export type ShoppingCategory =
+  | 'produce_veg'
+  | 'produce_fruit'
+  | 'bakery'
+  | 'meat_fish'
+  | 'cheese_dairy'
+  | 'pantry'
+  | 'frozen'
+  | 'snacks'
+  | 'drinks'
+  | 'household'
+  | 'other';
+
+export interface ShoppingItem {
+  id: string;
+  trip_id: string;
+  title: string;
+  quantity: string;
+  category: ShoppingCategory;
+  notes: string;
+  checked: boolean;
+  checked_by: string | null;
+  checked_at: string | null;
+  created_by: string | null;
+  created_at?: string;
+}
+
 export type ActivityCategory = 'party' | 'daytrip' | 'outdoor' | 'games' | 'wellness' | 'other';
 export type ActivityStatus = 'idea' | 'planned' | 'done';
 export type VoteValue = 'yes' | 'maybe' | 'no';

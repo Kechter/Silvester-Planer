@@ -21,6 +21,8 @@ import {
   PollOption,
   Question,
   QuestionStatus,
+  ShoppingCategory,
+  ShoppingItem,
   TripPhoto,
   VoteValue
 } from '../models/planner.models';
@@ -32,6 +34,7 @@ import {
 } from '../utils/bring-item.utils';
 import { convertToEur } from '../utils/expense.utils';
 import { compressImage } from '../utils/image.utils';
+import { detectShoppingCategory } from '../utils/shopping-category.utils';
 import { AuthService } from './auth.service';
 import { SupabaseClientService } from './supabase-client.service';
 import { TripService } from './trip.service';
@@ -42,6 +45,7 @@ import { TripService } from './trip.service';
 export class PlannerDataService implements OnDestroy {
   readonly meals$ = new BehaviorSubject<Meal[]>([]);
   readonly bringItems$ = new BehaviorSubject<BringItem[]>([]);
+  readonly shoppingItems$ = new BehaviorSubject<ShoppingItem[]>([]);
   readonly personalPacking$ = new BehaviorSubject<PersonalPackingItem[]>([]);
   readonly activities$ = new BehaviorSubject<Activity[]>([]);
   readonly cars$ = new BehaviorSubject<Car[]>([]);
@@ -137,6 +141,7 @@ export class PlannerDataService implements OnDestroy {
   private clearData(): void {
     this.meals$.next([]);
     this.bringItems$.next([]);
+    this.shoppingItems$.next([]);
     this.personalPacking$.next([]);
     this.activities$.next([]);
     this.cars$.next([]);
@@ -182,6 +187,9 @@ export class PlannerDataService implements OnDestroy {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bring_items', filter }, () => {
         this.scheduleRealtimeReload('bring_items', tripId, () => this.loadBringItems(tripId));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter }, () => {
+        this.scheduleRealtimeReload('shopping_items', tripId, () => this.loadShoppingItems(tripId));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter }, () => {
         this.scheduleRealtimeReload('activities', tripId, () => this.loadActivities(tripId));
@@ -232,6 +240,7 @@ export class PlannerDataService implements OnDestroy {
       await Promise.all([
         this.loadMeals(tripId),
         this.loadBringItems(tripId),
+        this.loadShoppingItems(tripId),
         this.loadPersonalPacking(tripId),
         this.loadActivities(tripId),
         this.loadCars(tripId),
@@ -275,6 +284,20 @@ export class PlannerDataService implements OnDestroy {
       .eq('trip_id', tripId)
       .order('created_at', { ascending: true });
     if (data) this.bringItems$.next(data as BringItem[]);
+  }
+
+  private async loadShoppingItems(tripId: string): Promise<void> {
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      this.shoppingItems$.next((state.shoppingItems ?? []).filter((s) => s.trip_id === tripId));
+      return;
+    }
+    const { data } = await this.supabaseClient.client!
+      .from('shopping_items')
+      .select('*')
+      .eq('trip_id', tripId)
+      .order('created_at', { ascending: true });
+    if (data) this.shoppingItems$.next(data as ShoppingItem[]);
   }
 
   private async loadPersonalPacking(tripId: string): Promise<void> {
@@ -645,6 +668,150 @@ export class PlannerDataService implements OnDestroy {
       return;
     }
     await this.loadBringItems(tripId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Smart Shopping List (Einkaufsliste)
+  // ---------------------------------------------------------------------------
+  async addShoppingItem(payload: {
+    title: string;
+    quantity?: string;
+    category?: ShoppingCategory;
+    notes?: string;
+  }): Promise<void> {
+    const tripId = this.currentTripId;
+    const user = this.authService.currentUser$.value;
+    const title = payload.title.trim();
+    if (!tripId || !user || !title) return;
+
+    const category = payload.category ?? detectShoppingCategory(title);
+    const row = {
+      trip_id: tripId,
+      title,
+      quantity: (payload.quantity || '').trim(),
+      category,
+      notes: (payload.notes || '').trim(),
+      checked: false,
+      checked_by: null,
+      checked_at: null,
+      created_by: user.id
+    };
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.shoppingItems = state.shoppingItems ?? [];
+      state.shoppingItems.push({
+        ...row,
+        id: 'shop-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        created_at: new Date().toISOString()
+      });
+      this.supabaseClient.saveDemoState(state);
+      await this.loadShoppingItems(tripId);
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!.from('shopping_items').insert(row);
+    if (error) {
+      this.reportError('Einkaufspunkt speichern', error);
+      return;
+    }
+    await this.loadShoppingItems(tripId);
+  }
+
+  async updateShoppingItem(id: string, patch: Partial<ShoppingItem>): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    const cleanPatch: Partial<ShoppingItem> = { ...patch };
+    if (cleanPatch.title !== undefined) {
+      const trimmed = cleanPatch.title.trim();
+      if (!trimmed) return;
+      cleanPatch.title = trimmed;
+    }
+    if (cleanPatch.quantity !== undefined) {
+      cleanPatch.quantity = cleanPatch.quantity.trim();
+    }
+    if (cleanPatch.notes !== undefined) {
+      cleanPatch.notes = cleanPatch.notes.trim();
+    }
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.shoppingItems = state.shoppingItems ?? [];
+      const idx = state.shoppingItems.findIndex((s) => s.id === id);
+      if (idx >= 0) {
+        state.shoppingItems[idx] = { ...state.shoppingItems[idx], ...cleanPatch };
+        this.supabaseClient.saveDemoState(state);
+        await this.loadShoppingItems(tripId);
+      }
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!
+      .from('shopping_items')
+      .update(cleanPatch)
+      .eq('id', id);
+    if (error) {
+      this.reportError('Einkaufspunkt aktualisieren', error);
+      return;
+    }
+    await this.loadShoppingItems(tripId);
+  }
+
+  async toggleShoppingItem(item: ShoppingItem): Promise<void> {
+    const user = this.authService.currentUser$.value;
+    const nextChecked = !item.checked;
+    await this.updateShoppingItem(item.id, {
+      checked: nextChecked,
+      checked_by: nextChecked ? (user?.id ?? null) : null,
+      checked_at: nextChecked ? new Date().toISOString() : null
+    });
+  }
+
+  async deleteShoppingItem(id: string): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.shoppingItems = (state.shoppingItems ?? []).filter((s) => s.id !== id);
+      this.supabaseClient.saveDemoState(state);
+      await this.loadShoppingItems(tripId);
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!.from('shopping_items').delete().eq('id', id);
+    if (error) {
+      this.reportError('Einkaufspunkt löschen', error);
+      return;
+    }
+    await this.loadShoppingItems(tripId);
+  }
+
+  async clearCheckedShoppingItems(): Promise<void> {
+    const tripId = this.currentTripId;
+    if (!tripId) return;
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      state.shoppingItems = (state.shoppingItems ?? []).filter(
+        (s) => !(s.trip_id === tripId && s.checked)
+      );
+      this.supabaseClient.saveDemoState(state);
+      await this.loadShoppingItems(tripId);
+      return;
+    }
+
+    const { error } = await this.supabaseClient.client!
+      .from('shopping_items')
+      .delete()
+      .eq('trip_id', tripId)
+      .eq('checked', true);
+    if (error) {
+      this.reportError('Abgehakte Einkäufe leeren', error);
+      return;
+    }
+    await this.loadShoppingItems(tripId);
   }
 
   // ---------------------------------------------------------------------------

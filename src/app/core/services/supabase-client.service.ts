@@ -13,6 +13,7 @@ import {
   Poll,
   Profile,
   Question,
+  ShoppingItem,
   Trip,
   TripMember,
   TripPhoto
@@ -29,6 +30,7 @@ export interface DemoStorageState {
   tripMembers: TripMember[];
   meals: Meal[];
   bringItems: BringItem[];
+  shoppingItems: ShoppingItem[];
   personalPackingItems: PersonalPackingItem[];
   activities: Activity[];
   cars: Car[];
@@ -721,6 +723,73 @@ export class SupabaseClientService {
       tripMembers,
       meals,
       bringItems,
+      shoppingItems: [
+        {
+          id: 'shop-kartoffeln',
+          trip_id: tripId,
+          title: 'Kartoffeln (festkochend)',
+          quantity: '2,5 kg',
+          category: 'produce_veg',
+          notes: 'Für Raclette',
+          checked: false,
+          checked_by: null,
+          checked_at: null,
+          created_by: 'demo-jonathan',
+          created_at: now
+        },
+        {
+          id: 'shop-baguette',
+          trip_id: tripId,
+          title: 'Baguette',
+          quantity: '4x',
+          category: 'bakery',
+          notes: '',
+          checked: false,
+          checked_by: null,
+          checked_at: null,
+          created_by: 'demo-jonathan',
+          created_at: now
+        },
+        {
+          id: 'shop-raclettekaese',
+          trip_id: tripId,
+          title: 'Raclettekäse',
+          quantity: '1 kg',
+          category: 'cheese_dairy',
+          notes: '',
+          checked: false,
+          checked_by: null,
+          checked_at: null,
+          created_by: 'demo-jonathan',
+          created_at: now
+        },
+        {
+          id: 'shop-chips',
+          trip_id: tripId,
+          title: 'Chips & Nachos',
+          quantity: '4 Tüten',
+          category: 'snacks',
+          notes: '',
+          checked: false,
+          checked_by: null,
+          checked_at: null,
+          created_by: 'demo-paul',
+          created_at: now
+        },
+        {
+          id: 'shop-sekt',
+          trip_id: tripId,
+          title: 'Sekt für Mitternacht',
+          quantity: '4 Flaschen',
+          category: 'drinks',
+          notes: '',
+          checked: true,
+          checked_by: 'demo-jonathan',
+          checked_at: now,
+          created_by: 'demo-jonathan',
+          created_at: now
+        }
+      ],
       personalPackingItems,
       activities,
       cars,

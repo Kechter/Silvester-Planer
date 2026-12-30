@@ -160,6 +160,20 @@ create table if not exists public.comments (
   created_at timestamptz default now()
 );
 
+create table if not exists public.shopping_items (
+  id uuid primary key default gen_random_uuid(),
+  trip_id uuid not null references public.trips(id) on delete cascade,
+  title text not null,
+  quantity text not null default '',
+  category text not null default 'other',
+  notes text not null default '',
+  checked boolean not null default false,
+  checked_by uuid references public.profiles(id) on delete set null,
+  checked_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
 -- -----------------------------------------------------------------------------
 -- 4. Performance Indexes
 -- -----------------------------------------------------------------------------
@@ -174,6 +188,8 @@ create index if not exists idx_cars_trip_id on public.cars(trip_id);
 create index if not exists idx_questions_trip_id on public.questions(trip_id);
 create index if not exists idx_expenses_trip_id on public.expenses(trip_id);
 create index if not exists idx_comments_trip_entity on public.comments(trip_id, entity_type, entity_id);
+create index if not exists idx_shopping_items_trip_id on public.shopping_items(trip_id);
+create index if not exists idx_shopping_items_trip_checked on public.shopping_items(trip_id, checked);
 
 -- -----------------------------------------------------------------------------
 -- 5. Authorization Helper Functions
@@ -354,6 +370,7 @@ grant select, insert, update, delete on public.cars to authenticated;
 grant select, insert, update, delete on public.questions to authenticated;
 grant select, insert, update, delete on public.expenses to authenticated;
 grant select, insert, update, delete on public.comments to authenticated;
+grant select, insert, update, delete on public.shopping_items to authenticated;
 
 alter table public.profiles enable row level security;
 alter table public.trips enable row level security;
@@ -366,6 +383,7 @@ alter table public.cars enable row level security;
 alter table public.questions enable row level security;
 alter table public.expenses enable row level security;
 alter table public.comments enable row level security;
+alter table public.shopping_items enable row level security;
 
 -- Profiles
 drop policy if exists "profiles_select" on public.profiles;
@@ -377,9 +395,10 @@ create policy "profiles_insert" on public.profiles for insert to authenticated
   with check ((select auth.uid()) = id);
 
 drop policy if exists "profiles_update" on public.profiles;
-create policy "profiles_update" on public.profiles for update to authenticated
-  using ((select auth.uid()) = id)
-  with check ((select auth.uid()) = id);
+create policy "profiles_update" on public.profiles
+  for update to authenticated
+  using ((select auth.uid()) = id or public.is_admin())
+  with check ((select auth.uid()) = id or public.is_admin());
 
 -- Trips
 drop policy if exists "trips_select" on public.trips;
@@ -460,6 +479,24 @@ create policy "personal_packing_update" on public.personal_packing_items for upd
 drop policy if exists "personal_packing_delete" on public.personal_packing_items;
 create policy "personal_packing_delete" on public.personal_packing_items for delete to authenticated
   using (user_id = (select auth.uid()));
+
+-- Shopping Items (collaborative per trip)
+drop policy if exists "shopping_items_select" on public.shopping_items;
+create policy "shopping_items_select" on public.shopping_items for select to authenticated
+  using (public.is_trip_member(trip_id));
+
+drop policy if exists "shopping_items_insert" on public.shopping_items;
+create policy "shopping_items_insert" on public.shopping_items for insert to authenticated
+  with check (public.is_trip_member(trip_id));
+
+drop policy if exists "shopping_items_update" on public.shopping_items;
+create policy "shopping_items_update" on public.shopping_items for update to authenticated
+  using (public.is_trip_member(trip_id))
+  with check (public.is_trip_member(trip_id));
+
+drop policy if exists "shopping_items_delete" on public.shopping_items;
+create policy "shopping_items_delete" on public.shopping_items for delete to authenticated
+  using (public.is_trip_member(trip_id));
 
 -- -----------------------------------------------------------------------------
 -- 8. Security-Hardened RPCs
@@ -696,7 +733,7 @@ begin
   foreach tbl in array array[
     'profiles', 'trips', 'trip_members', 'meals', 'bring_items',
     'activities', 'cars', 'questions', 'expenses', 'comments',
-    'polls', 'trip_photos'
+    'polls', 'trip_photos', 'shopping_items'
   ] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);

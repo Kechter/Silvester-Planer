@@ -50,6 +50,55 @@ export class AdminService {
     return {};
   }
 
+  async updateUsername(targetUserId: string, username: string): Promise<{ error?: string }> {
+    const trimmed = username.trim();
+    if (!trimmed) {
+      return { error: 'Der Name darf nicht leer sein.' };
+    }
+
+    const updatedAt = new Date().toISOString();
+
+    if (this.supabaseClient.isDemoMode) {
+      const state = this.supabaseClient.getDemoState();
+      const idx = state.profiles.findIndex((p) => p.id === targetUserId);
+      if (idx < 0) {
+        return { error: 'Nutzer nicht gefunden.' };
+      }
+      const updatedProfile: Profile = {
+        ...state.profiles[idx],
+        username: trimmed,
+        updated_at: updatedAt
+      };
+      state.profiles[idx] = updatedProfile;
+      this.supabaseClient.saveDemoState(state);
+      if (targetUserId === this.authService.currentUser$.value?.id) {
+        this.authService.currentUser$.next(updatedProfile);
+      }
+      await this.tripService.loadTrips();
+      return {};
+    }
+
+    const { error } = await this.supabaseClient.client!
+      .from('profiles')
+      .update({ username: trimmed, updated_at: updatedAt })
+      .eq('id', targetUserId);
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    await this.tripService.loadMembersForTrip(this.tripService.activeTrip?.id ?? null);
+    const current = this.authService.currentUser$.value;
+    if (current && targetUserId === current.id) {
+      this.authService.currentUser$.next({
+        ...current,
+        username: trimmed,
+        updated_at: updatedAt
+      });
+    }
+    return {};
+  }
+
   async toggleUserRole(targetUserId: string, nextRole: UserRole): Promise<{ error?: string }> {
     const current = this.authService.currentUser$.value;
     if (targetUserId === current?.id && nextRole !== 'admin') {

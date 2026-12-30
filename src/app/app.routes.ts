@@ -12,11 +12,18 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
-    path: 'mitbringen',
+    path: 'einkaufen',
+    loadComponent: () =>
+      import('./features/einkaufen/einkaufen.component').then((m) => m.EinkaufenComponent),
+    canActivate: [authGuard]
+  },
+  {
+    path: 'einkaufen/mitbringen',
     loadComponent: () =>
       import('./features/mitbringen/mitbringen.component').then((m) => m.MitbringenComponent),
     canActivate: [authGuard]
   },
+  { path: 'mitbringen', redirectTo: 'einkaufen/mitbringen', pathMatch: 'full' },
   {
     path: 'programm',
     loadComponent: () =>

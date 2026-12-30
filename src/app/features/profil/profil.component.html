@@ -228,45 +228,71 @@
 
       <div class="divide-y divide-border">
         <div *ngFor="let p of allProfiles" class="py-3 space-y-2">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
               <app-avatar [name]="p.username" [color]="p.avatar_color" [imageUrl]="p.avatar_url || ''" size="sm"></app-avatar>
-              <div class="min-w-0">
+              <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-medium text-main truncate">{{ p.username }}</span>
-                  <span class="badge" [ngClass]="p.role === 'admin' ? 'badge-primary' : 'badge-neutral'">{{ p.role }}</span>
+                  <span class="badge shrink-0" [ngClass]="p.role === 'admin' ? 'badge-primary' : 'badge-neutral'">{{ p.role }}</span>
                 </div>
                 <p class="text-xs text-muted truncate">{{ p.email }}</p>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
               <button
                 type="button"
                 (click)="onToggleRole(p)"
                 [disabled]="p.id === currentUser.id"
-                class="btn btn-outline btn-sm">
+                class="btn btn-outline btn-sm min-h-[36px]">
                 {{ p.role === 'admin' ? 'Zum Mitglied' : 'Zum Admin' }}
               </button>
               <button
                 type="button"
-                (click)="resetPwUserId = resetPwUserId === p.id ? null : p.id; resetPwDraft = ''"
-                class="btn btn-outline btn-sm">
+                (click)="startEditName(p)"
+                class="btn btn-outline btn-sm min-h-[36px]">
+                Name ändern
+              </button>
+              <button
+                type="button"
+                (click)="resetPwUserId = resetPwUserId === p.id ? null : p.id; resetPwDraft = ''; editNameUserId = null"
+                class="btn btn-outline btn-sm min-h-[36px]">
                 Passwort setzen
               </button>
               <button
                 type="button"
                 (click)="onDeleteUser(p)"
                 [disabled]="p.id === currentUser.id"
-                class="btn btn-danger btn-sm">
+                class="btn btn-danger btn-sm min-h-[36px]">
                 Löschen
               </button>
             </div>
           </div>
 
+          <form *ngIf="editNameUserId === p.id" (ngSubmit)="onSaveUserName(p)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:pl-9">
+            <input
+              type="text"
+              [(ngModel)]="editNameDraft"
+              name="editNameDraft"
+              placeholder="Neuer Anzeigename"
+              class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="submit" [disabled]="editNameSaving || !editNameDraft.trim()" class="btn btn-primary btn-sm min-h-[36px]">
+                Speichern
+              </button>
+              <button type="button" (click)="editNameUserId = null; editNameDraft = ''" class="btn btn-ghost btn-sm min-h-[36px]">
+                Abbrechen
+              </button>
+            </div>
+          </form>
+
           <div *ngIf="resetPwUserId === p.id" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:pl-9">
-            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field !min-h-[32px] !py-1 sm:!text-xs flex-1" />
-            <button type="button" (click)="onResetUserPassword(p)" class="btn btn-primary btn-sm">Speichern</button>
+            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" (click)="onResetUserPassword(p)" class="btn btn-primary btn-sm min-h-[36px]">Speichern</button>
+              <button type="button" (click)="resetPwUserId = null; resetPwDraft = ''" class="btn btn-ghost btn-sm min-h-[36px]">Abbrechen</button>
+            </div>
           </div>
         </div>
       </div>

@@ -1,0 +1,281 @@
+<div class="page-container">
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Einkaufsliste</h1>
+      <p class="page-subtitle">
+        <ng-container *ngIf="items.length > 0; else emptySubtitle">
+          <span class="tabular-nums">{{ openItems.length }} offen · {{ checkedItems.length }} abgehakt</span>
+          · Automatisch nach Supermarkt-Abteilungen sortiert
+        </ng-container>
+        <ng-template #emptySubtitle>
+          Automatisch nach Supermarkt-Abteilungen sortiert
+        </ng-template>
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+      <div *ngIf="openItems.length > 0" class="flex items-center gap-1 shrink-0">
+        <button type="button" (click)="onCopyOpenList()" class="btn btn-ghost btn-sm !px-2.5 min-h-[36px] whitespace-nowrap">
+          {{ shareCopied ? 'Kopiert!' : 'Kopieren' }}
+        </button>
+        <button type="button" (click)="onShareWhatsApp()" class="btn btn-ghost btn-sm !px-2.5 min-h-[36px] text-brand-primary whitespace-nowrap">
+          WhatsApp
+        </button>
+      </div>
+
+      <a routerLink="/einkaufen/mitbringen" class="btn btn-outline btn-sm !px-2.5 sm:!px-3 min-h-[36px] whitespace-nowrap shrink-0 ml-auto sm:ml-0">
+        <span>Mitbringen &amp; Packliste →</span>
+        <span *ngIf="openBringCount > 0" class="badge badge-primary !py-0 !px-1.5 tabular-nums">
+          {{ openBringCount }}
+        </span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Quick-Add Card -->
+  <form (ngSubmit)="onAddItem()" class="card">
+    <div class="grid grid-cols-12 gap-2.5">
+      <div class="col-span-12 sm:col-span-5">
+        <input
+          type="text"
+          [(ngModel)]="newTitle"
+          name="newTitle"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="Produkt hinzufügen, z. B. Tomaten, Raclettekäse..."
+          class="input-field w-full" />
+      </div>
+
+      <div class="col-span-5 sm:col-span-2">
+        <input
+          type="text"
+          [(ngModel)]="newQuantity"
+          name="newQuantity"
+          enterkeyhint="done"
+          placeholder="Menge"
+          class="input-field w-full" />
+      </div>
+
+      <div class="col-span-7 sm:col-span-3">
+        <select [(ngModel)]="newCategory" name="newCategory" aria-label="Abteilung wählen" class="select-field w-full">
+          <option value="auto">
+            Auto: {{ autoDetectedMeta.icon }} {{ autoDetectedMeta.label }}
+          </option>
+          <option *ngFor="let cat of categoryOrder" [value]="cat">
+            {{ categoryMeta[cat].icon }} {{ categoryMeta[cat].label }}
+          </option>
+        </select>
+      </div>
+
+      <div class="col-span-12 sm:col-span-2">
+        <button type="submit" [disabled]="!newTitle.trim() || adding" class="btn btn-primary w-full min-h-[44px] sm:min-h-[38px]">
+          + Hinzufügen
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <!-- Empty State for Open Items -->
+  <app-empty-state
+    *ngIf="openItems.length === 0 && checkedItems.length === 0"
+    title="Einkaufsliste ist noch leer"
+    subtitle="Füge oben ein Produkt hinzu — die Supermarkt-Abteilung wird automatisch erkannt.">
+  </app-empty-state>
+
+  <app-empty-state
+    *ngIf="openItems.length === 0 && checkedItems.length > 0"
+    title="Alles eingekauft!"
+    subtitle="Alle Produkte sind abgehakt. Unten kannst du sie wieder einblenden oder leeren.">
+  </app-empty-state>
+
+  <!-- Open Items Grouped by Supermarket Category -->
+  <div *ngIf="groupedOpenSections.length > 0" class="space-y-3.5">
+    <section
+      *ngFor="let section of groupedOpenSections; trackBy: trackByCategory"
+      class="card-flat overflow-hidden">
+      <div class="px-3.5 sm:px-4 py-2.5 bg-surface-alt/45 border-b border-border flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-base leading-none" aria-hidden="true">{{ section.meta.icon }}</span>
+          <h2 class="text-xs sm:text-sm font-semibold text-main tracking-tight truncate">
+            {{ section.meta.label }}
+          </h2>
+        </div>
+        <span class="badge badge-neutral tabular-nums shrink-0">{{ section.items.length }}</span>
+      </div>
+
+      <div class="divide-y divide-border">
+        <div
+          *ngFor="let item of section.items; trackBy: trackByItemId"
+          class="transition-colors hover:bg-surface-alt/20">
+          <!-- View Mode -->
+          <div *ngIf="editingItemId !== item.id" class="flex items-center gap-1.5 px-2 sm:px-2.5 py-1">
+            <button
+              type="button"
+              (click)="onToggleItem(item)"
+              [attr.aria-label]="item.title + ' abhaken'"
+              class="group flex-1 min-w-0 min-h-[44px] px-1.5 py-2 rounded-lg flex items-start gap-3 text-left hover:bg-surface-alt/40 active:bg-surface-alt/70 transition-colors cursor-pointer">
+              <span
+                aria-hidden="true"
+                class="mt-0.5 w-6 h-6 rounded-md border border-border bg-surface group-hover:border-brand-primary flex items-center justify-center shrink-0 transition-colors">
+              </span>
+
+              <span class="flex-1 min-w-0 pt-0.5 block">
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="text-sm font-medium text-main break-words">{{ item.title }}</span>
+                  <span *ngIf="item.quantity" class="badge badge-neutral tabular-nums shrink-0">
+                    {{ item.quantity }}
+                  </span>
+                </span>
+                <span *ngIf="item.notes" class="block text-xs text-muted mt-0.5 whitespace-pre-line break-words">
+                  {{ item.notes }}
+                </span>
+              </span>
+            </button>
+
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                (click)="startEdit(item)"
+                aria-label="Produkt bearbeiten"
+                title="Bearbeiten"
+                class="btn btn-ghost btn-sm !p-0 min-w-[36px] min-h-[36px] text-muted hover:text-main">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                (click)="onDeleteItem(item)"
+                aria-label="Produkt löschen"
+                title="Löschen"
+                class="btn btn-ghost btn-sm !p-0 min-w-[36px] min-h-[36px] text-muted hover:text-danger">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Edit Mode -->
+          <form *ngIf="editingItemId === item.id" (ngSubmit)="saveEdit(item)" class="px-3.5 sm:px-4 py-3 space-y-2">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input
+                type="text"
+                [(ngModel)]="editTitle"
+                [name]="'editTitle-' + item.id"
+                placeholder="Produkt"
+                class="input-field sm:col-span-5" />
+              <input
+                type="text"
+                [(ngModel)]="editQuantity"
+                [name]="'editQuantity-' + item.id"
+                placeholder="Menge (optional)"
+                class="input-field sm:col-span-3" />
+              <select
+                [(ngModel)]="editCategory"
+                [name]="'editCategory-' + item.id"
+                class="select-field sm:col-span-4">
+                <option *ngFor="let cat of categoryOrder" [value]="cat">
+                  {{ categoryMeta[cat].icon }} {{ categoryMeta[cat].label }}
+                </option>
+              </select>
+            </div>
+            <input
+              type="text"
+              [(ngModel)]="editNotes"
+              [name]="'editNotes-' + item.id"
+              placeholder="Notiz (optional, z. B. Sorte oder Marke)"
+              class="input-field" />
+            <div class="flex items-center gap-2">
+              <button type="submit" [disabled]="!editTitle.trim()" class="btn btn-primary btn-sm">Speichern</button>
+              <button type="button" (click)="cancelEdit()" class="btn btn-outline btn-sm">Abbrechen</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Collapsible Checked-Off Section -->
+  <section *ngIf="checkedItems.length > 0" class="card-flat overflow-hidden">
+    <div class="min-h-[44px] bg-surface-alt/35 flex items-center justify-between gap-2">
+      <button
+        type="button"
+        (click)="showChecked = !showChecked"
+        [attr.aria-expanded]="showChecked"
+        class="flex-1 min-w-0 min-h-[44px] px-3.5 sm:px-4 py-2.5 flex items-center gap-2 text-left cursor-pointer select-none hover:bg-surface-alt/60 active:bg-surface-alt/80 transition-colors">
+        <svg
+          class="w-4 h-4 text-muted transition-transform duration-200 shrink-0"
+          [class.rotate-180]="showChecked"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+        </svg>
+        <span class="text-xs sm:text-sm font-medium text-muted truncate">
+          Abgehakt (<span class="tabular-nums">{{ checkedItems.length }}</span>)
+        </span>
+      </button>
+
+      <button
+        *ngIf="showChecked"
+        type="button"
+        (click)="onClearChecked($event)"
+        class="shrink-0 mr-2 sm:mr-3 btn btn-ghost btn-sm !px-2.5 min-h-[36px] text-xs text-danger hover:bg-danger/10 whitespace-nowrap">
+        Abgehakte leeren
+      </button>
+    </div>
+
+    <div *ngIf="showChecked" class="divide-y divide-border border-t border-border">
+      <div
+        *ngFor="let item of checkedItems; trackBy: trackByItemId"
+        class="px-2 sm:px-2.5 py-1 flex items-center gap-1.5 bg-surface/60">
+        <button
+          type="button"
+          (click)="onToggleItem(item)"
+          [attr.aria-label]="item.title + ' wieder öffnen'"
+          title="Wieder auf Einkaufsliste setzen"
+          class="flex-1 min-w-0 min-h-[44px] px-1.5 py-2 rounded-lg flex items-start gap-3 text-left hover:bg-surface-alt/40 active:bg-surface-alt/70 transition-colors cursor-pointer">
+          <span
+            aria-hidden="true"
+            class="mt-0.5 w-6 h-6 rounded-md border border-success bg-success text-white flex items-center justify-center shrink-0 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+          </span>
+
+          <span class="flex-1 min-w-0 pt-0.5 block">
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="text-sm text-muted line-through break-words">{{ item.title }}</span>
+              <span *ngIf="item.quantity" class="badge badge-neutral tabular-nums opacity-75 shrink-0">
+                {{ item.quantity }}
+              </span>
+              <span class="badge badge-neutral opacity-80 shrink-0">
+                {{ categoryMeta[item.category].icon }} {{ categoryMeta[item.category].label }}
+              </span>
+              <span *ngIf="checkedByName(item)" class="text-[11px] text-muted">
+                von {{ checkedByName(item) }}
+              </span>
+            </span>
+            <span *ngIf="item.notes" class="block text-xs text-muted/80 mt-0.5 line-through break-words">
+              {{ item.notes }}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          (click)="onDeleteItem(item)"
+          aria-label="Produkt löschen"
+          title="Löschen"
+          class="btn btn-ghost btn-sm !p-0 min-w-[36px] min-h-[36px] text-muted hover:text-danger shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+</div>
