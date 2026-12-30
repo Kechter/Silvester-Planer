@@ -145,7 +145,7 @@
           <!-- Main Content -->
           <div class="flex-1 min-w-0">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span class="text-sm font-medium text-main" [class.line-through]="item.status === 'packed'" [class.text-muted]="item.status === 'packed'">
+              <span class="text-sm font-medium text-main break-words" [class.line-through]="item.status === 'packed'" [class.text-muted]="item.status === 'packed'">
                 {{ item.title }}
               </span>
               <span *ngIf="item.quantity" class="badge badge-neutral tabular-nums">{{ item.quantity }}</span>
@@ -266,7 +266,7 @@
         [(ngModel)]="newPersonalTitle"
         name="newPersonalTitle"
         placeholder="Eigenes Packstück hinzufügen..."
-        class="input-field flex-1" />
+        class="input-field flex-1 min-w-0" />
       <select [(ngModel)]="newPersonalCategory" name="newPersonalCategory" class="select-field sm:w-40">
         <option value="Kleidung">Kleidung</option>
         <option value="Bad">Bad</option>
@@ -322,7 +322,7 @@
             [(ngModel)]="editPersonalTitle"
             [name]="'editPersonalTitle-' + item.id"
             placeholder="Bezeichnung"
-            class="input-field !min-h-[34px] !py-1 sm:!text-sm flex-1" />
+            class="input-field !min-h-[34px] !py-1 sm:!text-sm flex-1 min-w-0" />
           <select
             [(ngModel)]="editPersonalCategory"
             [name]="'editPersonalCategory-' + item.id"

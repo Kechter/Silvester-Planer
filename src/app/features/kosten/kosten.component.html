@@ -5,13 +5,13 @@
       <p class="page-subtitle">Gemeinsame Ausgaben in EUR oder CZK erfassen und ausgleichen (Kurs: 1 EUR ≈ {{ czkRate }} CZK)</p>
     </div>
     <div *ngIf="expenses.length > 0" class="flex flex-wrap items-center gap-2 shrink-0">
-      <button type="button" (click)="onCopySummary()" class="btn btn-secondary">
+      <button type="button" (click)="onCopySummary()" class="btn btn-outline btn-sm">
         {{ shareCopied ? 'Kopiert!' : 'Ausgleich kopieren' }}
       </button>
-      <button type="button" (click)="onShareWhatsApp()" class="btn btn-secondary">
+      <button type="button" (click)="onShareWhatsApp()" class="btn btn-outline btn-sm">
         WhatsApp
       </button>
-      <button type="button" (click)="onExportCsv()" class="btn btn-secondary">
+      <button type="button" (click)="onExportCsv()" class="btn btn-outline btn-sm">
         CSV exportieren
       </button>
     </div>
@@ -121,7 +121,7 @@
         <div *ngIf="editingExpenseId !== exp.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-main" [class.line-through]="exp.settled" [class.text-muted]="exp.settled">
+              <span class="text-sm font-medium text-main break-words" [class.line-through]="exp.settled" [class.text-muted]="exp.settled">
                 {{ exp.title }}
               </span>
               <span class="badge badge-neutral tabular-nums">{{ formatDate(exp.expense_date) }}</span>

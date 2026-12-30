@@ -296,6 +296,15 @@
     @apply font-semibold;
   }
 
+  .app-main {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 768px) {
+    .app-main {
+      padding-bottom: 2.5rem;
+    }
+  }
+
   .alert-error {
     border-radius: var(--radius-input);
     @apply p-3 bg-danger/10 border border-danger/25 text-danger text-sm;

@@ -98,7 +98,7 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 w-full flex-1 overflow-x-clip">
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 app-main w-full flex-1">
     <div *ngIf="dataError" role="alert" class="alert-error mb-4 flex items-center justify-between gap-3">
       <span>{{ dataError }}</span>
       <button type="button" (click)="dismissDataError()" aria-label="Fehlermeldung schließen" class="p-1 rounded hover:bg-danger/15 shrink-0">

@@ -73,8 +73,12 @@ export class KostenComponent implements OnInit, OnDestroy {
       if (!this.newPaidBy && user) {
         this.newPaidBy = user.id;
       }
+      const memberIdSet = new Set(members.map((m) => m.id));
+      this.selectedSplitIds = new Set(
+        Array.from(this.selectedSplitIds).filter((id) => memberIdSet.has(id))
+      );
       if (this.selectedSplitIds.size === 0 && members.length > 0) {
-        members.forEach((m) => this.selectedSplitIds.add(m.id));
+        this.selectedSplitIds = new Set(members.map((m) => m.id));
       }
       this.summary = calculateSettlements(expenses, members);
     });

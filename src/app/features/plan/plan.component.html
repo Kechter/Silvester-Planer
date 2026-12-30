@@ -85,11 +85,11 @@
 
       <!-- Compact Flat Status Strip -->
       <div class="grid grid-cols-3 divide-x divide-border border border-border rounded-input bg-surface">
-        <a routerLink="/mitbringen" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+        <a routerLink="/einkaufen/mitbringen" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
           <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openBringCount }}</div>
           <div class="text-[11px] sm:text-xs text-muted leading-tight">Offene Mitbringsel</div>
         </a>
-        <a routerLink="/orga" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
+        <a routerLink="/orga" [queryParams]="{ tab: 'questions' }" class="px-2 sm:px-3 py-2.5 hover:bg-surface-alt/60 transition-colors text-center sm:text-left">
           <div class="text-base sm:text-lg font-semibold text-main tabular-nums">{{ openQuestionsCount }}</div>
           <div class="text-[11px] sm:text-xs text-muted leading-tight">Offene Fragen</div>
         </a>

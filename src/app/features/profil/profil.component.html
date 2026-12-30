@@ -122,7 +122,7 @@
     </form>
 
     <form (ngSubmit)="onJoinTrip()" class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-border">
-      <input type="text" [(ngModel)]="joinCode" name="joinCode" placeholder="Einem anderen Trip per Code beitreten..." class="input-field flex-1" />
+      <input type="text" [(ngModel)]="joinCode" name="joinCode" placeholder="Einem anderen Trip per Code beitreten..." class="input-field flex-1 min-w-0" />
       <button type="submit" [disabled]="!joinCode.trim()" class="btn btn-outline shrink-0">Beitreten</button>
     </form>
     <div *ngIf="joinError" class="alert-error">{{ joinError }}</div>
@@ -276,7 +276,7 @@
               [(ngModel)]="editNameDraft"
               name="editNameDraft"
               placeholder="Neuer Anzeigename"
-              class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1" />
+              class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1 min-w-0" />
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="submit" [disabled]="editNameSaving || !editNameDraft.trim()" class="btn btn-primary btn-sm min-h-[36px]">
                 Speichern
@@ -287,13 +287,18 @@
             </div>
           </form>
 
-          <div *ngIf="resetPwUserId === p.id" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:pl-9">
-            <input type="password" [(ngModel)]="resetPwDraft" placeholder="Neues Passwort (min. 6 Zeichen)" class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1" />
+          <form *ngIf="resetPwUserId === p.id" (ngSubmit)="onResetUserPassword(p)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:pl-9">
+            <input
+              type="password"
+              [(ngModel)]="resetPwDraft"
+              name="resetPwDraft"
+              placeholder="Neues Passwort (min. 6 Zeichen)"
+              class="input-field sm:!min-h-[32px] sm:!py-1 sm:!text-xs flex-1 min-w-0" />
             <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" (click)="onResetUserPassword(p)" class="btn btn-primary btn-sm min-h-[36px]">Speichern</button>
+              <button type="submit" class="btn btn-primary btn-sm min-h-[36px]">Speichern</button>
               <button type="button" (click)="resetPwUserId = null; resetPwDraft = ''" class="btn btn-ghost btn-sm min-h-[36px]">Abbrechen</button>
             </div>
-          </div>
+          </form>
         </div>
       </div>
     </div>

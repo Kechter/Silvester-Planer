@@ -41,7 +41,7 @@ import { AvatarComponent } from './avatar.component';
                   type="text"
                   [(ngModel)]="editDraft"
                   [name]="'editCommentDraft-' + c.id"
-                  class="input-field !min-h-[32px] !py-0.5 sm:!text-xs flex-1" />
+                  class="input-field !min-h-[32px] !py-0.5 sm:!text-xs flex-1 min-w-0" />
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button
                     type="submit"
@@ -89,7 +89,7 @@ import { AvatarComponent } from './avatar.component';
             [(ngModel)]="draft"
             name="commentDraft"
             placeholder="Kurze Notiz oder Rückmeldung..."
-            class="input-field !min-h-[32px] !py-1 sm:!text-xs flex-1" />
+            class="input-field !min-h-[32px] !py-1 sm:!text-xs flex-1 min-w-0" />
           <button
             type="submit"
             [disabled]="!draft.trim() || sending"

@@ -77,6 +77,9 @@ export class ProfilComponent implements OnInit, OnDestroy {
   adminError = '';
 
   private sub?: Subscription;
+  private loadedUserId: string | null = null;
+  private loadedTripId: string | null = null;
+  private loadedAdminKey: string | null = null;
 
   constructor(
     public readonly authService: AuthService,
@@ -88,31 +91,54 @@ export class ProfilComponent implements OnInit, OnDestroy {
     this.sub = combineLatest([
       this.authService.currentUser$,
       this.tripService.activeTrip$,
-      this.tripService.trips$
+      this.tripService.trips$,
+      this.tripService.tripMemberships$
     ]).subscribe(([user, trip, trips]) => {
       this.currentUser = user;
       this.activeTrip = trip;
       this.trips = trips;
 
-      if (user) {
+      if (!user) {
+        this.loadedUserId = null;
+        this.loadedTripId = null;
+        this.loadedAdminKey = null;
+        this.allProfiles = [];
+        return;
+      }
+
+      if (this.loadedUserId !== user.id) {
+        this.loadedUserId = user.id;
         this.usernameDraft = user.username;
         this.colorDraft = user.avatar_color || '#234236';
-        if (this.tripService.isCurrentUserTripAdmin()) {
-          void this.loadAllProfiles();
-        }
       }
 
       if (trip) {
-        this.tripTitle = trip.title;
-        this.tripSubtitle = trip.subtitle || '';
-        this.tripStart = trip.start_date;
-        this.tripEnd = trip.end_date;
-        this.tripLocation = trip.location || '';
-        this.tripAccommodationUrl = trip.accommodation_url || '';
-        this.tripAccommodationInfo = trip.accommodation_info || '';
-        this.tripPinnedNotes = trip.pinned_notes || '';
-        this.tripInviteCode = trip.invite_code || '';
-        this.tripCzkRate = trip.czk_rate || 25;
+        if (this.loadedTripId !== trip.id) {
+          this.loadedTripId = trip.id;
+          this.tripTitle = trip.title;
+          this.tripSubtitle = trip.subtitle || '';
+          this.tripStart = trip.start_date;
+          this.tripEnd = trip.end_date;
+          this.tripLocation = trip.location || '';
+          this.tripAccommodationUrl = trip.accommodation_url || '';
+          this.tripAccommodationInfo = trip.accommodation_info || '';
+          this.tripPinnedNotes = trip.pinned_notes || '';
+          this.tripInviteCode = trip.invite_code || '';
+          this.tripCzkRate = trip.czk_rate || 25;
+        }
+      } else {
+        this.loadedTripId = null;
+      }
+
+      if (this.tripService.isCurrentUserTripAdmin()) {
+        const adminKey = `${user.id}:${trip?.id ?? ''}`;
+        if (this.loadedAdminKey !== adminKey) {
+          this.loadedAdminKey = adminKey;
+          void this.loadAllProfiles();
+        }
+      } else {
+        this.loadedAdminKey = null;
+        this.allProfiles = [];
       }
     });
   }

@@ -157,7 +157,7 @@
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-base font-semibold text-main">{{ q.title }}</h2>
+                <h2 class="text-base font-semibold text-main break-words">{{ q.title }}</h2>
                 <span class="badge" [ngClass]="q.status === 'resolved' ? 'badge-success' : 'badge-warning'">
                   {{ q.status === 'resolved' ? 'Geklärt' : 'Offen' }}
                 </span>
