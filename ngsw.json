@@ -1,6 +1,6 @@
 {
   "configVersion": 1,
-  "timestamp": 1798629485631,
+  "timestamp": 1798630914508,
   "index": "/Silvester-Planer/index.html",
   "assetGroups": [
     {
@@ -34,7 +34,7 @@
         "/Silvester-Planer/main-53TGRXRQ.js",
         "/Silvester-Planer/manifest.webmanifest",
         "/Silvester-Planer/polyfills-5CFQRCPP.js",
-        "/Silvester-Planer/styles-DEP65LFW.css"
+        "/Silvester-Planer/styles-ID76D4E6.css"
       ],
       "patterns": []
     },
@@ -99,11 +99,11 @@
     "/Silvester-Planer/chunk-XHPG6ARN.js": "4c881a55f7f8fc6246daa8130947b3ecc1135162",
     "/Silvester-Planer/chunk-XJ7A67VJ.js": "37d2f138c570f158294ba7b5b83a84f87d23b523",
     "/Silvester-Planer/favicon.ico": "bd2ceb3586bc8a04b716bb8cb5d147a0689d697d",
-    "/Silvester-Planer/index.html": "a0e137e8d30ba72ca00fe78f69d70d700897bc6d",
+    "/Silvester-Planer/index.html": "47915214c7738333ac93abd1073e422e61964a2b",
     "/Silvester-Planer/main-53TGRXRQ.js": "ade3684f00621c5f49e9a70f8a5a957e1591049e",
     "/Silvester-Planer/manifest.webmanifest": "39849f92194694be17f0066a4a37192acd249ee1",
     "/Silvester-Planer/polyfills-5CFQRCPP.js": "f2241e9a25858f895ce299d15f6f22e849e2fd72",
-    "/Silvester-Planer/styles-DEP65LFW.css": "e75e77922d9219b9b7d314f86aedd67ebdefe846"
+    "/Silvester-Planer/styles-ID76D4E6.css": "f0f5f2d982eb4046b671e4335ec76e4a3b011e82"
   },
   "navigationUrls": [
     {
